@@ -12,8 +12,11 @@
 //   - TWO-WAY input box routing to Maestro / a chosen conductor via the
 //     supported `session send` primitive (POST /api/command-center/ask).
 import { html } from 'htm/preact'
-import { useState } from 'preact/hooks'
-import { commandCenterSignal, connectionSignal, mutationsEnabledSignal } from '../state.js'
+import { useEffect, useState } from 'preact/hooks'
+import {
+  commandCenterSignal, connectionSignal, mutationsEnabledSignal,
+  projectStatusSignal, loadProjectStatuses,
+} from '../state.js'
 import { apiFetch } from '../api.js'
 import { addToast } from '../Toast.js'
 
@@ -45,15 +48,83 @@ function liveCounts(counts) {
   return order.filter(k => counts[k]).map(k => `${counts[k]} ${k}`).join(' · ')
 }
 
-function DecisionCard({ decision, onComment }) {
+function formatWhen(iso) {
+  if (!iso) return 'time unavailable'
+  try {
+    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  } catch (_) {
+    return String(iso)
+  }
+}
+
+function ProjectStatusCard({ group }) {
+  const [open, setOpen] = useState(false)
+  const state = group.state || {}
+  const completed = Array.isArray(state.completed) ? state.completed : []
+  const pending = Array.isArray(state.pending) ? state.pending : []
+  const blockers = Array.isArray(state.blockers) ? state.blockers : []
+  const last = completed.length ? completed[completed.length - 1] : null
+  const updates = Object.values(state.session_updates || {})
+
   return html`
-    <div class="cc-ask">
-      ${decision.id && html`<span class="cc-ask-id">${decision.id}</span>`}
-      <span class="cc-ask-text">${decision.question}</span>
-      <button class="cc-cmt" title="Comment / answer this"
-        onClick=${() => onComment(decision)}>💬</button>
-    </div>
+    <article class=${`ps-card ${open ? 'open' : ''}`} data-testid="project-status-card" data-group=${group.path}>
+      <button class="ps-head" onClick=${() => setOpen(v => !v)}>
+        <span class="ps-name">${group.name || group.path}</span>
+        <span class="ps-meta">v${state.version || 0} · ${group.sessionCount || 0} sessions</span>
+        <span class="ps-chev">${open ? '▾' : '▸'}</span>
+      </button>
+      <div class="ps-body">
+        <section>
+          <h3>Ultimate goal</h3>
+          ${state.goal?.text
+            ? html`<p>${state.goal.text}</p>`
+            : html`<p class="ps-missing">Goal not set — use agent-deck project-status set-goal.</p>`}
+        </section>
+        <section>
+          <h3>Current status</h3>
+          ${state.current_status
+            ? html`<p>${state.current_status}</p>`
+            : html`<p class="ps-missing">No agent status report yet.</p>`}
+        </section>
+        <section>
+          <h3>Last completed</h3>
+          ${last
+            ? html`<p>${last.description}</p><small>${formatWhen(last.completed_at)} · ${last.tool || 'agent'} · ${last.session_id}</small>`
+            : html`<p class="ps-missing">No completed task reported yet.</p>`}
+        </section>
+        <section>
+          <h3>Pending</h3>
+          ${pending.length
+            ? html`<ul>${pending.slice(0, open ? pending.length : 4).map(item => html`<li key=${item.id}>${item.description}</li>`)}</ul>`
+            : html`<p class="ps-none">Nothing pending.</p>`}
+        </section>
+        ${blockers.length > 0 && html`
+          <section class="ps-blockers">
+            <h3>Blockers${blockers.some(b => b.needs_user) ? ' · needs you' : ''}</h3>
+            <ul>${blockers.map(item => html`<li key=${item.id}>${item.description}</li>`)}</ul>
+          </section>
+        `}
+        ${open && updates.length > 0 && html`
+          <section>
+            <h3>Session reports</h3>
+            <ul class="ps-updates">${updates
+              .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+              .map(item => html`<li key=${item.session_id}><span>${item.summary}</span><small>${formatWhen(item.updated_at)} · ${item.tool || 'agent'}</small></li>`)}</ul>
+          </section>
+        `}
+        <footer>Updated ${state.updated_at ? formatWhen(state.updated_at) : 'never'} · ${updates.length} contributing session${updates.length === 1 ? '' : 's'}</footer>
+      </div>
+    </article>
   `
+}
+
+function ProjectStatusBoard() {
+  const snap = projectStatusSignal.value
+  if (!snap) return html`<div class="cc-sdone">Loading project status…</div>`
+  if (snap.error) return html`<div class="ps-error">Project status unavailable: ${snap.error}</div>`
+  const groups = Array.isArray(snap.groups) ? snap.groups : []
+  if (!groups.length) return html`<div class="cc-sdone">No project groups.</div>`
+  return html`<div class="ps-board">${groups.map(group => html`<${ProjectStatusCard} key=${group.path} group=${group}/>`)} </div>`
 }
 
 function SessionRow({ sess }) {
@@ -101,11 +172,11 @@ export function CommandCenterPane() {
   const [sending, setSending] = useState(false)
   const [status, setStatus] = useState('ready')
 
-  const onComment = (decision) => {
-    const label = decision.id || decision.question.slice(0, 24)
-    setText(`re ${label}: `)
-    document.querySelector('.cc-input textarea')?.focus()
-  }
+  useEffect(() => {
+    loadProjectStatuses()
+    const id = setInterval(loadProjectStatuses, 5000)
+    return () => clearInterval(id)
+  }, [])
 
   const send = async () => {
     const msg = text.trim()
@@ -149,7 +220,6 @@ export function CommandCenterPane() {
     `
   }
 
-  const decisions = Array.isArray(snap.decisionsWaiting) ? snap.decisionsWaiting : []
   const conductors = Array.isArray(snap.conductors) ? snap.conductors : []
   const totals = snap.totals || {}
 
@@ -167,10 +237,8 @@ export function CommandCenterPane() {
 
       <div class="cc-cols">
         <div class="cc-col">
-          <h2>👉 Needs you</h2>
-          ${decisions.length
-            ? decisions.map((d, i) => html`<${DecisionCard} key=${d.id || i} decision=${d} onComment=${onComment}/>`)
-            : html`<div class="cc-sdone" data-testid="cc-no-decisions">nothing waiting on you 🎉</div>`}
+          <h2>📋 Project status</h2>
+          <${ProjectStatusBoard}/>
         </div>
 
         <div class="cc-col">

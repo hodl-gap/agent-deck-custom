@@ -1043,6 +1043,37 @@ body[data-rail="hidden"] .rightrail { display: none; }
 @media (max-width: 760px) { .cc-cols { grid-template-columns: 1fr; } }
 .cc-col { min-width: 0; }
 
+/* durable, agent-maintained project status */
+.ps-board { display: flex; flex-direction: column; gap: 8px; }
+.ps-card {
+  overflow: hidden; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.ps-card.open { border-color: var(--border-hi, var(--border)); }
+.ps-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px;
+  color: var(--text); background: none; border: 0; cursor: pointer; text-align: left;
+}
+.ps-head:hover { background: var(--card); }
+.ps-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 650; color: var(--text-hi); }
+.ps-meta { margin-left: auto; color: var(--muted-2); font: 10.5px var(--mono); white-space: nowrap; }
+.ps-chev { color: var(--muted); }
+.ps-body { padding: 0 11px 10px; }
+.ps-body section { padding: 8px 0; border-top: 1px solid var(--border); }
+.ps-body h3 { margin: 0 0 4px; color: var(--muted-2); font-size: 9.5px; letter-spacing: .8px; text-transform: uppercase; }
+.ps-body p { margin: 0; color: var(--text); font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+.ps-body small { display: block; margin-top: 3px; color: var(--muted-2); font: 9.5px var(--mono); overflow-wrap: anywhere; }
+.ps-body ul { margin: 3px 0 0; padding-left: 18px; color: var(--text-dim); font-size: 11.5px; }
+.ps-body li { padding: 2px 0; }
+.ps-body footer { padding-top: 8px; color: var(--muted-2); font: 9.5px var(--mono); border-top: 1px solid var(--border); }
+.ps-missing { color: var(--tn-yellow) !important; font-style: italic; }
+.ps-none { color: var(--muted-2) !important; }
+.ps-blockers h3 { color: var(--tn-red); }
+.ps-updates { list-style: none; padding-left: 0 !important; }
+.ps-updates li { padding: 5px 0; border-bottom: 1px dotted var(--border); }
+.ps-updates li:last-child { border-bottom: 0; }
+.ps-error { padding: 10px; color: var(--tn-red); border: 1px solid var(--tn-red); border-radius: 8px; font-size: 11.5px; }
+
 /* decisions */
 .cc-ask {
   display: flex; align-items: center; gap: 8px;

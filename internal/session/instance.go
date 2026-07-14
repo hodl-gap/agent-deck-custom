@@ -27,6 +27,7 @@ import (
 
 	"github.com/asheshgoplani/agent-deck/internal/docker"
 	"github.com/asheshgoplani/agent-deck/internal/logging"
+	"github.com/asheshgoplani/agent-deck/internal/projectstatus"
 	"github.com/asheshgoplani/agent-deck/internal/send"
 	"github.com/asheshgoplani/agent-deck/internal/statedb"
 	"github.com/asheshgoplani/agent-deck/internal/tmux"
@@ -3296,6 +3297,7 @@ func (i *Instance) Start() error {
 	if err := i.tmuxSession.SetEnvironment("AGENTDECK_INSTANCE_ID", i.ID); err != nil {
 		sessionLog.Warn("set_instance_id_failed", slog.String("error", err.Error()))
 	}
+	i.setProjectStatusEnvironment()
 
 	// Set AGENTDECK_PROFILE (host-side, tool-agnostic) so a bare `agent-deck`
 	// command run inside this session resolves the session's own profile rather
@@ -3367,6 +3369,17 @@ func (i *Instance) Start() error {
 	// This runs in background and captures the session ID from events.jsonl
 	if i.Tool == "copilot" && i.CopilotSessionID == "" {
 		go i.detectCopilotSessionAsync()
+	}
+
+	if instruction := i.projectStatusInstruction(); instruction != "" {
+		go func() {
+			if err := i.sendMessageWhenReady(instruction); err != nil {
+				sessionLog.Error("project_status_context_delivery_failed",
+					slog.String("instance_id", i.ID), slog.String("group", i.GroupPath), slog.String("error", err.Error()))
+				return
+			}
+			sessionLog.Info("project_status_context_delivered", slog.String("instance_id", i.ID), slog.String("group", i.GroupPath))
+		}()
 	}
 
 	return nil
@@ -3539,6 +3552,7 @@ func (i *Instance) StartWithMessage(message string) error {
 	if err := i.tmuxSession.SetEnvironment("AGENTDECK_INSTANCE_ID", i.ID); err != nil {
 		sessionLog.Warn("set_instance_id_failed", slog.String("error", err.Error()))
 	}
+	i.setProjectStatusEnvironment()
 
 	// Set AGENTDECK_PROFILE (host-side, tool-agnostic) so a bare `agent-deck`
 	// command run inside this session resolves the session's own profile rather
@@ -3587,12 +3601,64 @@ func (i *Instance) StartWithMessage(message string) error {
 		go i.detectCodexSessionAsync()
 	}
 
-	// Send message synchronously (CLI will wait)
-	if message != "" {
+	// Deliver the status contract and the requested first task as one prompt so
+	// their order cannot race during startup.
+	if instruction := i.projectStatusInstruction(); instruction != "" {
+		if strings.TrimSpace(message) != "" {
+			message = instruction + "\n\nInitial task:\n" + message
+		} else {
+			message = instruction
+		}
+	}
+	if strings.TrimSpace(message) != "" {
 		return i.sendMessageWhenReady(message)
 	}
 
 	return nil
+}
+
+func (i *Instance) supportsProjectStatusContract() bool {
+	if IsClaudeCompatible(i.Tool) || IsCodexCompatible(i.Tool) {
+		return true
+	}
+	switch i.Tool {
+	case "gemini", "opencode", "pi", "copilot", "cursor", "hermes", "crush":
+		return true
+	default:
+		return false
+	}
+}
+
+func (i *Instance) projectStatusInstruction() string {
+	if !i.supportsProjectStatusContract() {
+		return ""
+	}
+	store, err := projectstatus.NewStore("")
+	if err != nil {
+		sessionLog.Error("project_status_enrollment_read_failed", slog.String("instance_id", i.ID), slog.String("group", i.GroupPath), slog.String("error", err.Error()))
+		return ""
+	}
+	state, err := store.Load(i.GroupPath)
+	if err != nil {
+		sessionLog.Error("project_status_enrollment_read_failed", slog.String("instance_id", i.ID), slog.String("group", i.GroupPath), slog.String("error", err.Error()))
+		return ""
+	}
+	if state.Version == 0 {
+		return ""
+	}
+	return projectstatus.AgentInstruction(i.GroupPath)
+}
+
+func (i *Instance) setProjectStatusEnvironment() {
+	for key, value := range map[string]string{"AGENTDECK_GROUP": i.GroupPath, "AGENTDECK_TOOL": i.Tool} {
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		if err := i.tmuxSession.SetEnvironment(key, value); err != nil {
+			sessionLog.Warn("set_project_status_environment_failed",
+				slog.String("instance_id", i.ID), slog.String("key", key), slog.String("error", err.Error()))
+		}
+	}
 }
 
 // sendMessageWhenReady waits for the agent to be ready and sends the message.

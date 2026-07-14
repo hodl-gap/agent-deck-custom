@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/asheshgoplani/agent-deck/internal/projectstatus"
 )
 
 const (
@@ -71,17 +74,25 @@ type TransitionDaemon struct {
 	// logs at most once per probeStallLogInterval instead of flooding the log
 	// every few seconds. Accessed only from the single-threaded Run loop.
 	lastProbeStall map[string]time.Time
+
+	// projectStatusRunStarted records the beginning of the latest observed
+	// work interval. A running→waiting/idle transition can then determine
+	// whether that interval produced a durable session report.
+	projectStatusRunStarted map[string]map[string]time.Time
+	projectStatusReminded   map[string]map[string]time.Time
 }
 
 func NewTransitionDaemon() *TransitionDaemon {
 	return &TransitionDaemon{
-		notifier:       NewTransitionNotifier(),
-		storages:       map[string]*Storage{},
-		lastStatus:     map[string]map[string]string{},
-		initialized:    map[string]bool{},
-		lastDone:       map[string]map[string]DoneSignal{},
-		lastDoneScan:   map[string]map[string]time.Time{},
-		lastProbeStall: map[string]time.Time{},
+		notifier:                NewTransitionNotifier(),
+		storages:                map[string]*Storage{},
+		lastStatus:              map[string]map[string]string{},
+		projectStatusRunStarted: map[string]map[string]time.Time{},
+		projectStatusReminded:   map[string]map[string]time.Time{},
+		initialized:             map[string]bool{},
+		lastDone:                map[string]map[string]DoneSignal{},
+		lastDoneScan:            map[string]map[string]time.Time{},
+		lastProbeStall:          map[string]time.Time{},
 	}
 }
 
@@ -431,6 +442,12 @@ func (d *TransitionDaemon) syncProfile(profile string) time.Duration {
 		d.emitHookTransitionCandidates(profile, byID, nil, statuses, hookCandidates)
 		d.emitDoneSignals(profile, byID, hookStatuses)
 		d.lastStatus[profile] = copyStatusMap(statuses)
+		d.projectStatusRunStarted[profile] = map[string]time.Time{}
+		for id, status := range statuses {
+			if status == string(StatusRunning) {
+				d.projectStatusRunStarted[profile][id] = time.Now().UTC()
+			}
+		}
 		d.initialized[profile] = true
 		return choosePollInterval(statuses)
 	}
@@ -439,10 +456,11 @@ func (d *TransitionDaemon) syncProfile(profile string) time.Duration {
 	notifyEnabled := GetNotificationsSettings().GetTransitionEventsEnabled()
 	for id, to := range statuses {
 		from := normalizeStatusString(prev[id])
+		inst := byID[id]
+		d.trackProjectStatusTransition(profile, inst, from, to)
 		if !ShouldNotifyTransition(from, to) {
 			continue
 		}
-		inst := byID[id]
 		if !notifyEnabled || !instanceAcceptsTransitionEvents(inst) {
 			continue
 		}
@@ -468,6 +486,58 @@ func (d *TransitionDaemon) syncProfile(profile string) time.Duration {
 
 	d.lastStatus[profile] = copyStatusMap(statuses)
 	return choosePollInterval(statuses)
+}
+
+const projectStatusReminderCooldown = 2 * time.Minute
+
+func (d *TransitionDaemon) trackProjectStatusTransition(profile string, inst *Instance, from, to string) {
+	if inst == nil || !inst.supportsProjectStatusContract() || strings.TrimSpace(inst.GroupPath) == "" {
+		return
+	}
+	if d.projectStatusRunStarted[profile] == nil {
+		d.projectStatusRunStarted[profile] = map[string]time.Time{}
+	}
+	if d.projectStatusReminded[profile] == nil {
+		d.projectStatusReminded[profile] = map[string]time.Time{}
+	}
+	now := time.Now().UTC()
+	if to == string(StatusRunning) && from != string(StatusRunning) {
+		d.projectStatusRunStarted[profile][inst.ID] = now
+		return
+	}
+	if from != string(StatusRunning) || (to != string(StatusWaiting) && to != string(StatusIdle)) {
+		return
+	}
+	started := d.projectStatusRunStarted[profile][inst.ID]
+	delete(d.projectStatusRunStarted[profile], inst.ID)
+	if started.IsZero() || now.Sub(d.projectStatusReminded[profile][inst.ID]) < projectStatusReminderCooldown {
+		return
+	}
+	store, err := projectstatus.NewStore("")
+	if err != nil {
+		sessionLog.Error("project_status_reminder_store_failed", slog.String("instance_id", inst.ID), slog.String("error", err.Error()))
+		return
+	}
+	state, err := store.Load(inst.GroupPath)
+	if err != nil {
+		sessionLog.Error("project_status_reminder_read_failed", slog.String("instance_id", inst.ID), slog.String("group", inst.GroupPath), slog.String("error", err.Error()))
+		return
+	}
+	if state.Version == 0 {
+		return
+	}
+	if update, ok := state.SessionUpdates[inst.ID]; ok && !update.UpdatedAt.Before(started) {
+		return
+	}
+	d.projectStatusReminded[profile][inst.ID] = now
+	reminder := "Project-status checkpoint: if this work interval meaningfully changed project status, completed/pending work, or blockers, commit the typed Agent Deck project-status patch now. If nothing meaningful changed, do not manufacture an update."
+	go func() {
+		if err := inst.sendMessageWhenReady(reminder); err != nil {
+			sessionLog.Error("project_status_reminder_delivery_failed", slog.String("instance_id", inst.ID), slog.String("group", inst.GroupPath), slog.String("error", err.Error()))
+			return
+		}
+		sessionLog.Info("project_status_reminder_delivered", slog.String("instance_id", inst.ID), slog.String("group", inst.GroupPath))
+	}()
 }
 
 // emitDoneSignals turns a worker-printed completion sentinel (persisted into

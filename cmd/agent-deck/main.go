@@ -295,6 +295,9 @@ func main() {
 		case "group":
 			handleGroup(profile, args[1:])
 			return
+		case "project-status":
+			handleProjectStatus(args[1:])
+			return
 		case "try":
 			handleTry(profile, args[1:])
 			return
@@ -3165,6 +3168,7 @@ func printHelp() {
 	fmt.Println("  hermes-hooks     Manage Hermes Agent hook integration")
 	fmt.Println("  cursor-hooks     Manage Cursor Agent CLI hook integration")
 	fmt.Println("  group            Manage groups")
+	fmt.Println("  project-status   Read and update agent-maintained group status")
 	fmt.Println("  worktree, wt     Manage git worktrees")
 	fmt.Println("  web              Start TUI with web UI server running alongside")
 	fmt.Println("  remote           Manage remote agent-deck instances")

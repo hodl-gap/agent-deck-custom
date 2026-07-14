@@ -2281,6 +2281,16 @@ func installTransitionNotifierSystemd() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to generate notifier unit: %w", err)
 	}
+	// systemd opens StandardOutput/StandardError before ExecStartPre runs. The
+	// unit therefore cannot create its own log directory: it would fail with
+	// 209/STDOUT before mkdir executes. Provision the directory at install time.
+	logPath, err := logDataPath("transition-notifier.log")
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve notifier log path: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o700); err != nil {
+		return "", fmt.Errorf("failed to create notifier log directory: %w", err)
+	}
 	unitPath, err := SystemdTransitionNotifierServicePath()
 	if err != nil {
 		return "", fmt.Errorf("failed to get notifier unit path: %w", err)

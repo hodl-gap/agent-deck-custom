@@ -13,6 +13,7 @@ import (
 
 	"github.com/asheshgoplani/agent-deck/internal/costs"
 	"github.com/asheshgoplani/agent-deck/internal/logging"
+	"github.com/asheshgoplani/agent-deck/internal/projectstatus"
 	"github.com/asheshgoplani/agent-deck/internal/session"
 	"golang.org/x/time/rate"
 )
@@ -33,6 +34,7 @@ type Config struct {
 	PushVAPIDPrivateKey string
 	PushVAPIDSubject    string
 	PushTestInterval    time.Duration
+	ProjectStatusRoot   string
 }
 
 // DefaultUndoWindow is the default Chrome-style undo grace period for
@@ -159,6 +161,9 @@ type Server struct {
 	// whose hook file is present on disk. Defaults to defaultLoadHookStatuses
 	// (which reads ~/.agent-deck/hooks/) but is injectable for tests.
 	hookStatusLoader func() map[string]*session.HookStatus
+
+	projectStatusStore *projectstatus.Store
+	projectStatusErr   error
 }
 
 // NewServer creates a new web server with base routes and middleware.
@@ -185,6 +190,7 @@ func NewServer(cfg Config) *Server {
 		mutationLimiter:  mutationLimiter,
 		hookStatusLoader: defaultLoadHookStatuses,
 	}
+	s.projectStatusStore, s.projectStatusErr = projectstatus.NewStore(cfg.ProjectStatusRoot)
 	s.baseCtx, s.cancelBase = context.WithCancel(context.Background())
 	webLog := logging.ForComponent(logging.CompWeb)
 	if pushSvc, err := newPushService(cfg, menuData); err != nil {
@@ -233,6 +239,7 @@ func NewServer(cfg Config) *Server {
 	mux.HandleFunc("/api/sessions/", s.handleSessionByAction)
 	mux.HandleFunc("/api/groups", s.handleGroupsCollection)
 	mux.HandleFunc("/api/groups/", s.handleGroupByPath)
+	mux.HandleFunc("/api/project-status", s.handleProjectStatusCollection)
 	mux.HandleFunc("/api/settings", s.handleSettings)
 	mux.HandleFunc("/api/profiles", s.handleProfiles)
 	mux.HandleFunc("/api/push/config", s.handlePushConfig)

@@ -181,6 +181,20 @@ export const systemStatsSignal = signal(null)
 // SSE snapshot lands; the pane handles the null case with a skeleton.
 export const commandCenterSignal = signal(null)
 
+// Strict per-group project-status snapshot. Shape:
+// { generatedAt, groups: [{ name, path, sessionCount, state }] }.
+// On failure the signal carries { error } so the board surfaces the failure
+// instead of silently rendering empty status.
+export const projectStatusSignal = signal(null)
+
+export async function loadProjectStatuses() {
+  try {
+    projectStatusSignal.value = await apiFetch('GET', '/api/project-status')
+  } catch (e) {
+    projectStatusSignal.value = { error: e?.message || 'project status unavailable' }
+  }
+}
+
 export async function loadArchivedSessions() {
   try {
     const data = await apiFetch('GET', '/api/sessions/archived')

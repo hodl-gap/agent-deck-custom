@@ -1,4 +1,4 @@
-const CACHE_VERSION = "agentdeck-shell-v5"
+const CACHE_VERSION = "agentdeck-shell-v6"
 const SHELL_CACHE = CACHE_VERSION
 const APP_SHELL_URLS = [
   "/",
@@ -181,18 +181,20 @@ async function handleRuntimeRequest(req, pathname) {
 
 async function handleShellAsset(req) {
   const cache = await caches.open(SHELL_CACHE)
-  const cached = await cache.match(req)
-  if (cached) {
-    return cached
-  }
-
   try {
+    // Local Agent Deck upgrades must become visible on the next reload. The
+    // previous cache-first policy could serve stale application modules
+    // indefinitely when CACHE_VERSION was not bumped by a custom build.
     const fresh = await fetch(req)
     if (fresh && fresh.ok) {
       cache.put(req, fresh.clone())
     }
     return fresh
   } catch (_err) {
+    const cached = await cache.match(req)
+    if (cached) {
+      return cached
+    }
     const fallback = await cache.match("/")
     if (fallback) {
       return fallback
