@@ -81,3 +81,40 @@ test.describe('font size customization', () => {
     await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-font-size', '18')
   })
 })
+
+test.describe('tool-specific terminal pointer ownership', () => {
+  test.skip(({ viewport }) => (viewport?.width || 1280) < 768, 'terminal pointer policy is exercised on desktop/tablet')
+
+  test.beforeEach(async ({ request }) => {
+    await request.post('/__fixture/reset')
+  })
+
+  test('Codex wheel is reserved for restored xterm history', async ({ page }) => {
+    await page.goto('/s/sess-003')
+    await waitForAppMount(page)
+    await focusXterm(page)
+
+    await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-wheel-owner', 'xterm-history')
+    const reachedTarget = await page.evaluate(() => {
+      const screen = document.querySelector('.xterm-screen')
+      let reached = false
+      screen.addEventListener('wheel', () => { reached = true }, { once: true })
+      screen.dispatchEvent(new WheelEvent('wheel', {
+        deltaY: -120,
+        deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+        bubbles: true,
+        cancelable: true,
+      }))
+      return reached
+    })
+    expect(reachedTarget).toBe(false)
+  })
+
+  test('Claude keeps native agent TUI wheel ownership', async ({ page }) => {
+    await page.goto('/s/sess-001')
+    await waitForAppMount(page)
+    await focusXterm(page)
+
+    await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-wheel-owner', 'agent-tui')
+  })
+})

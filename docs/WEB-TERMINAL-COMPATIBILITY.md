@@ -1,0 +1,41 @@
+# Web Terminal Compatibility Contract
+
+Agent Deck's web terminal is an xterm.js client attached to each managed tmux
+session. It is not an embedded copy of the host terminal window. Pointer and
+history behavior therefore has to assign one unambiguous owner for each tool.
+
+## Tool contracts
+
+### Codex
+
+- Codex launches with `--no-alt-screen` so tmux retains its transcript.
+- On web attach, the server restores retained tmux history into xterm.
+- xterm owns ordinary left-button selection and wheel scrolling.
+- A completed selection is copied through the browser Clipboard API.
+- Wheel events must not reach tmux. tmux otherwise enters copy mode and hides
+  the xterm history that the web client restored.
+- `Ctrl+C` remains process input; it is never repurposed as Copy.
+
+### Claude
+
+- Claude owns its alternate-screen transcript, pointer input, and scrolling.
+- The web terminal must not force xterm selection or intercept wheel events.
+- tmux commonly has no retained history while Claude's alternate screen is
+  active, so Codex's history reconstruction is not a semantic fallback.
+
+## Failure ownership
+
+- A failed history capture is reported as `SCROLLBACK_RESTORE_FAILED`; live
+  terminal attachment continues but the failure is not silent.
+- A browser clipboard denial produces a visible error toast.
+- Tool resolution is taken from the selected session record. Unknown tools use
+  native agent/TUI pointer ownership and never inherit Codex behavior.
+
+## Regression gates
+
+- `tests/web/e2e/terminal-navigation-fonts.spec.js` verifies that Codex wheel
+  events are captured before the attached tmux client and that Claude retains
+  native wheel ownership.
+- `internal/web/terminal_bridge_test.go` verifies tmux history capture,
+  normalization, bounds, and alternate-buffer exit.
+

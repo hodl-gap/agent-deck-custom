@@ -128,6 +128,45 @@ function installForcedTerminalSelection(container, controller) {
   }, { capture: true, signal: controller.signal })
 }
 
+// tmux enables mouse reporting for its attach client. When the application in
+// the pane does not own the mouse (Codex with --no-alt-screen), an ordinary
+// wheel event is otherwise forwarded to tmux, which enters copy mode instead
+// of scrolling the history already restored into this xterm instance.
+//
+// Reserve the wheel for xterm's normal buffer only for Codex. Claude keeps its
+// native transcript scrolling because its alternate-screen TUI owns the mouse.
+function installTerminalHistoryWheel(container, terminal, controller) {
+  if (!container || !terminal) return
+
+  let pixelRemainder = 0
+  container.addEventListener('wheel', (event) => {
+    if (!event.deltaY) return
+
+    event.preventDefault()
+    event.stopImmediatePropagation()
+
+    let lines
+    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+      lines = Math.sign(event.deltaY) * Math.max(1, terminal.rows - 1)
+    } else if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+      lines = Math.trunc(event.deltaY) || Math.sign(event.deltaY)
+    } else {
+      // Trackpads emit small pixel deltas. Preserve their remainder so slow
+      // gestures remain responsive without turning one wheel notch into a
+      // full page jump. Forty pixels is approximately three terminal rows on
+      // the dashboard's default font metrics.
+      pixelRemainder += event.deltaY
+      lines = Math.trunc(pixelRemainder / 40)
+      if (lines === 0 && Math.abs(event.deltaY) >= 40) {
+        lines = Math.sign(event.deltaY)
+      }
+      pixelRemainder -= lines * 40
+    }
+
+    if (lines !== 0) terminal.scrollLines(lines)
+  }, { capture: true, passive: false, signal: controller.signal })
+}
+
 // Copy once, when the pointer gesture completes. Copying on every
 // onSelectionChange emission would repeatedly overwrite the clipboard with
 // partial drag ranges and can race the final selection. Ctrl+C remains wholly
@@ -271,6 +310,7 @@ export function TerminalPanel() {
     if (sessionTool === 'codex') {
       installForcedTerminalSelection(container, controller)
       installSelectionClipboard(container, terminal, controller)
+      installTerminalHistoryWheel(container, terminal, controller)
     }
 
     // PERF-D: hint the browser to preload the WebGL addon in parallel with
@@ -543,7 +583,8 @@ export function TerminalPanel() {
   // inner frame + xterm canvas.
   return html`
     <div class="term-frame" style="position: relative;"
-         data-terminal-font-size=${terminalFontSize}>
+         data-terminal-font-size=${terminalFontSize}
+         data-terminal-wheel-owner=${sessionTool === 'codex' ? 'xterm-history' : 'agent-tui'}>
       <div class="term-strip">
         <span class="tdots"><i/><i/><i/></span>
         <span class="tpath">session · ${sessionId}</span>
