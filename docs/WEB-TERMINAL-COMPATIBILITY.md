@@ -11,6 +11,9 @@ history behavior therefore has to assign one unambiguous owner for each tool.
 - Codex launches with `--no-alt-screen` so tmux retains its transcript.
 - On web attach, the server restores retained tmux history into xterm.
 - xterm owns ordinary left-button selection and wheel scrolling.
+- Holding a selection within 24 pixels of the first or last visible row is
+  translated into xterm's native out-of-bounds autoscroll gesture, matching
+  Claude's inner-edge behavior.
 - A completed selection is copied through the browser Clipboard API.
 - Wheel events must not reach tmux. tmux otherwise enters copy mode and hides
   the xterm history that the web client restored.
@@ -38,4 +41,3 @@ history behavior therefore has to assign one unambiguous owner for each tool.
   native wheel ownership.
 - `internal/web/terminal_bridge_test.go` verifies tmux history capture,
   normalization, bounds, and alternate-buffer exit.
-

@@ -108,6 +108,20 @@ test.describe('tool-specific terminal pointer ownership', () => {
       return reached
     })
     expect(reachedTarget).toBe(false)
+
+    const bounds = await page.locator('.xterm-screen').boundingBox()
+    await page.evaluate(() => {
+      window.__terminalEdgeMouseYs = []
+      document.querySelector('.xterm-screen').addEventListener('mousemove', event => {
+        window.__terminalEdgeMouseYs.push(event.clientY)
+      }, { capture: true })
+    })
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 40)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 2)
+    await page.mouse.up()
+    const observedYs = await page.evaluate(() => window.__terminalEdgeMouseYs)
+    expect(Math.min(...observedYs)).toBeLessThan(bounds.y)
   })
 
   test('Claude keeps native agent TUI wheel ownership', async ({ page }) => {
@@ -116,5 +130,19 @@ test.describe('tool-specific terminal pointer ownership', () => {
     await focusXterm(page)
 
     await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-wheel-owner', 'agent-tui')
+
+    const bounds = await page.locator('.xterm-screen').boundingBox()
+    await page.evaluate(() => {
+      window.__terminalEdgeMouseYs = []
+      document.querySelector('.xterm-screen').addEventListener('mousemove', event => {
+        window.__terminalEdgeMouseYs.push(event.clientY)
+      }, { capture: true })
+    })
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 40)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 2)
+    await page.mouse.up()
+    const observedYs = await page.evaluate(() => window.__terminalEdgeMouseYs)
+    expect(Math.min(...observedYs)).toBeGreaterThanOrEqual(bounds.y)
   })
 })

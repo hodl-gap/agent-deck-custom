@@ -89,7 +89,7 @@ function installTouchScroll(container, xtermEl, controller) {
 //
 // Ctrl+C is intentionally untouched: it remains a terminal interrupt. This
 // policy only changes pointer ownership.
-function installForcedTerminalSelection(container, controller) {
+function installForcedTerminalSelection(container, selectionState, controller) {
   if (!container) return
 
   container.addEventListener('mousedown', (event) => {
@@ -107,6 +107,7 @@ function installForcedTerminalSelection(container, controller) {
     const EventCtor = target?.ownerDocument?.defaultView?.MouseEvent
     if (!target || typeof target.dispatchEvent !== 'function' || !EventCtor) return
 
+    selectionState.active = true
     event.preventDefault()
     event.stopImmediatePropagation()
 
@@ -126,6 +127,76 @@ function installForcedTerminalSelection(container, controller) {
       shiftKey: true,
     }))
   }, { capture: true, signal: controller.signal })
+}
+
+// Claude begins transcript autoscroll while a selection is held at the inner
+// edge of its viewport. xterm's native selection service waits until the
+// pointer is physically outside `.xterm-screen`, which makes the same gesture
+// appear to stop on Codex's first/last visible row. Translate only that narrow
+// edge zone into xterm's documented out-of-bounds gesture. xterm still owns
+// the timer, viewport movement, and selection-end updates.
+function installEdgeSelectionAutoscroll(terminal, selectionState, controller) {
+  const screen = terminal?.element?.querySelector('.xterm-screen')
+  const ownerDocument = screen?.ownerDocument
+  const EventCtor = ownerDocument?.defaultView?.MouseEvent
+  if (!screen || !ownerDocument || !EventCtor) return
+
+  const edgeSize = 24
+  const maxSyntheticOverflow = 8
+  const syntheticEvents = new WeakSet()
+
+  ownerDocument.addEventListener('mousemove', (event) => {
+    if (syntheticEvents.has(event)) return
+    if (!selectionState.active || (event.buttons & 1) === 0) {
+      if ((event.buttons & 1) === 0) selectionState.active = false
+      return
+    }
+
+    const bounds = screen.getBoundingClientRect()
+    let clientY = null
+    if (event.clientY >= bounds.top && event.clientY < bounds.top + edgeSize) {
+      const proximity = (bounds.top + edgeSize - event.clientY) / edgeSize
+      clientY = bounds.top - Math.max(1, Math.round(proximity * maxSyntheticOverflow))
+    } else if (event.clientY <= bounds.bottom && event.clientY > bounds.bottom - edgeSize) {
+      const proximity = (event.clientY - (bounds.bottom - edgeSize)) / edgeSize
+      clientY = bounds.bottom + Math.max(1, Math.round(proximity * maxSyntheticOverflow))
+    }
+    if (clientY === null) return
+
+    const target = event.target
+    if (!target || typeof target.dispatchEvent !== 'function') return
+
+    const translated = new EventCtor('mousemove', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: ownerDocument.defaultView,
+      detail: event.detail,
+      screenX: event.screenX,
+      screenY: event.screenY,
+      clientX: event.clientX,
+      clientY,
+      button: event.button,
+      buttons: event.buttons,
+      relatedTarget: event.relatedTarget,
+      shiftKey: event.shiftKey,
+      ctrlKey: event.ctrlKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+    })
+    syntheticEvents.add(translated)
+
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    target.dispatchEvent(translated)
+  }, { capture: true, passive: false, signal: controller.signal })
+
+  ownerDocument.addEventListener('mouseup', () => {
+    selectionState.active = false
+  }, { capture: true, signal: controller.signal })
+  ownerDocument.defaultView.addEventListener('blur', () => {
+    selectionState.active = false
+  }, { signal: controller.signal })
 }
 
 // tmux enables mouse reporting for its attach client. When the application in
@@ -308,7 +379,9 @@ export function TerminalPanel() {
     // its transcript inside an alternate-screen TUI (tmux has no history to
     // restore there), so its native pointer/scroll behavior must remain intact.
     if (sessionTool === 'codex') {
-      installForcedTerminalSelection(container, controller)
+      const selectionState = { active: false }
+      installForcedTerminalSelection(container, selectionState, controller)
+      installEdgeSelectionAutoscroll(terminal, selectionState, controller)
       installSelectionClipboard(container, terminal, controller)
       installTerminalHistoryWheel(container, terminal, controller)
     }
