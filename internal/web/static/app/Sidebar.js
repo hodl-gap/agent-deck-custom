@@ -90,7 +90,8 @@ function SessionItem({ s, sel, onSelect, showCols }) {
     (showCols.sandbox && (s.sandbox || s.worktree)) ||
     showCols.lastSeen
   return html`
-    <div class=${`sess ${sel ? 'sel' : ''} ${s.kind} ${exp ? 'exp' : ''}`} onClick=${() => onSelect(s.id)}>
+    <div class=${`sess ${sel ? 'sel' : ''} ${s.kind} ${exp ? 'exp' : ''}`}
+         data-session-id=${s.id} onClick=${() => onSelect(s.id)}>
       <span class="sig">${kindSigil(s.kind)}</span>
       <div class="titleline">
         <${Dot} status=${s.status}/>

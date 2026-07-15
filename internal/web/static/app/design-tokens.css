@@ -11,6 +11,9 @@
  * overrides mirror the bundle's `[data-accent]` / `[data-density]` hooks. */
 
 :root {
+  /* Dashboard text controls add a signed pixel delta to the original design
+   * sizes. Keeping the default at zero preserves every existing baseline. */
+  --ui-font-delta: 0px;
   /* === Color palette: Tokyo Night (verbatim from bundle) === */
   --tn-bg:        #1a1b26;
   --tn-panel:     #16161e;

@@ -124,6 +124,59 @@ export function AppShell() {
   const groupNameData = groupNameDialogSignal.value
   const drawerOpen = infoDrawerOpenSignal.value
 
+  // Terminal-safe navigator. This listener is deliberately capture-phase:
+  // xterm's hidden textarea consumes ordinary key events at the target, so a
+  // bubble-phase dashboard listener can never see them. Only the documented
+  // Alt chords are intercepted; every other keystroke still belongs to the
+  // active Claude/Codex/shell terminal.
+  useEffect(() => {
+    const activate = (session) => {
+      if (!session) return
+      selectedIdSignal.value = session.id
+      activeTabSignal.value = 'terminal'
+      requestAnimationFrame(() => {
+        const row = document.querySelector(`[data-session-id="${CSS.escape(session.id)}"]`)
+        row?.scrollIntoView({ block: 'nearest' })
+      })
+    }
+    const cycle = (items, currentIndex, delta) => {
+      if (!items.length) return null
+      const base = currentIndex < 0 ? (delta > 0 ? -1 : 0) : currentIndex
+      return items[(base + delta + items.length) % items.length]
+    }
+    const onTerminalNavigation = (event) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return
+      const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+      const isNumber = !event.shiftKey && /^[1-9]$/.test(event.key)
+      if (!isArrow && !isNumber) return
+
+      const { groups, sessions, byGroup } = menuModelSignal.value
+      if (!sessions.length) return
+      const selected = sessions.find(s => s.id === selectedIdSignal.value) || null
+      let target = null
+
+      if (isNumber) {
+        const groupPath = selected?.group || groups.find(g => (byGroup[g.path] || []).length)?.path || ''
+        target = (byGroup[groupPath] || [])[Number(event.key) - 1] || null
+      } else if (event.shiftKey) {
+        const populatedGroups = groups.filter(g => (byGroup[g.path] || []).length > 0)
+        const currentGroupIndex = populatedGroups.findIndex(g => g.path === selected?.group)
+        const targetGroup = cycle(populatedGroups, currentGroupIndex, event.key === 'ArrowDown' ? 1 : -1)
+        target = targetGroup ? (byGroup[targetGroup.path] || [])[0] : null
+      } else {
+        const currentSessionIndex = sessions.findIndex(s => s.id === selected?.id)
+        target = cycle(sessions, currentSessionIndex, event.key === 'ArrowDown' ? 1 : -1)
+      }
+
+      if (!target) return
+      event.preventDefault()
+      event.stopPropagation()
+      activate(target)
+    }
+    window.addEventListener('keydown', onTerminalNavigation, { capture: true })
+    return () => window.removeEventListener('keydown', onTerminalNavigation, { capture: true })
+  }, [])
+
   // Hide the vanilla .app div from the legacy boot path (kept for back-compat
   // until we delete it).
   useEffect(() => {

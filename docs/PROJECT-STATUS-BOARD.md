@@ -48,13 +48,10 @@ the current-state snapshot is atomically replaced.
 On start or resume, supported coding agents receive the group reporting
 contract. They read current state before making project-level decisions and
 report after meaningful completion, pending-work changes, or blocker discovery.
-A rate-limited lifecycle reminder is sent when an agent transitions from active
-work to waiting/idle without reporting during that work cycle.
-
-The reminder requires the persistent status monitor. Install it once with
-`agent-deck project-status install-monitor`; Agent Deck registers the native
-user service and starts it immediately. Launch-time contract delivery does not
-depend on the monitor.
+The contract is delivered exactly once per process start/resume. Ordinary
+running-to-waiting/idle transitions do not inject recurring checkpoint prompts;
+the agent retains responsibility for applying meaningful updates under the
+launch contract.
 
 Crashes create no semantic completion. Missing, malformed, or stale state is
 surfaced explicitly; it is never replaced with inferred status.
@@ -68,8 +65,9 @@ These surfaces form one contract and must change together:
   the agent instruction generated from that schema.
 - `cmd/agent-deck/project_status_cmd.go`: agent/user CLI boundary and patch
   template.
-- `internal/session/instance.go` and `transition_daemon.go`: launch context and
-  lifecycle checkpoint triggers.
+- `internal/session/instance.go`: start/resume contract delivery.
+- `internal/session/transition_daemon.go`: transition monitoring only; it must
+  not inject project-status checkpoint prompts.
 - `internal/web/handlers_project_status.go`: read-only dashboard projection.
 - `internal/web/static/app/panes/CommandCenterPane.js`: human rendering of the
   same canonical fields.

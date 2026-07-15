@@ -1,7 +1,7 @@
 // uiState.js -- UI-only signals for the redesigned shell.
 // Keeps state.js (data signals) clean from view-state churn.
 //
-// Persistence: tab/accent/density/rail/rightRailPanels persist to localStorage
+// Persistence: tab/accent/density/rail/font sizes/rightRailPanels persist to localStorage
 // so a reload restores the user's chosen layout. Status filters and palette
 // open/close are session-scoped (don't persist).
 import { signal, effect } from '@preact/signals'
@@ -19,6 +19,12 @@ function persist(sig, key) {
   effect(() => {
     try { localStorage.setItem(key, JSON.stringify(sig.value)) } catch (_) { /* private mode */ }
   })
+}
+
+function loadBoundedNumber(key, fallback, min, max) {
+  const value = Number(loadJSON(key, fallback))
+  if (!Number.isFinite(value)) return fallback
+  return Math.min(max, Math.max(min, Math.round(value)))
 }
 
 // Active tab in main work surface.
@@ -45,6 +51,22 @@ persist(colorThemeSignal, 'agentdeck.colorTheme')
 // Density (drives body[data-density]).
 export const densitySignal = signal(loadJSON('agentdeck.density', 'balanced'))
 persist(densitySignal, 'agentdeck.density')
+
+// Font sizing is independent for dashboard chrome and xterm. The dashboard
+// value is expressed relative to the original 13px design baseline; terminal
+// sizing is passed directly to xterm and triggers a fit/PTY resize in place.
+export const UI_FONT_SIZE_MIN = 11
+export const UI_FONT_SIZE_MAX = 18
+export const TERMINAL_FONT_SIZE_MIN = 10
+export const TERMINAL_FONT_SIZE_MAX = 24
+export const uiFontSizeSignal = signal(loadBoundedNumber(
+  'agentdeck.uiFontSize', 13, UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX,
+))
+export const terminalFontSizeSignal = signal(loadBoundedNumber(
+  'agentdeck.terminalFontSize', 13, TERMINAL_FONT_SIZE_MIN, TERMINAL_FONT_SIZE_MAX,
+))
+persist(uiFontSizeSignal, 'agentdeck.uiFontSize')
+persist(terminalFontSizeSignal, 'agentdeck.terminalFontSize')
 
 // Right rail visible/hidden (drives body[data-rail] and grid-template-columns).
 export const railSignal = signal(loadJSON('agentdeck.rail', 'visible'))
@@ -84,8 +106,11 @@ effect(() => {
   document.documentElement.dataset.colorTheme = colorThemeSignal.value
   document.documentElement.dataset.density = densitySignal.value
   document.documentElement.dataset.rail = railSignal.value
+  document.documentElement.dataset.uiFontSize = String(uiFontSizeSignal.value)
+  document.documentElement.style.setProperty('--ui-font-delta', `${uiFontSizeSignal.value - 13}px`)
   document.body.dataset.accent = accentSignal.value
   document.body.dataset.colorTheme = colorThemeSignal.value
   document.body.dataset.density = densitySignal.value
   document.body.dataset.rail = railSignal.value
+  document.body.dataset.uiFontSize = String(uiFontSizeSignal.value)
 })

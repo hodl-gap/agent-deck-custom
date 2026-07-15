@@ -4,6 +4,8 @@ import { html } from 'htm/preact'
 import { Icon, ICONS } from './icons.js'
 import {
   tweaksOpenSignal, accentSignal, colorThemeSignal, densitySignal, railSignal,
+  uiFontSizeSignal, terminalFontSizeSignal,
+  UI_FONT_SIZE_MIN, UI_FONT_SIZE_MAX, TERMINAL_FONT_SIZE_MIN, TERMINAL_FONT_SIZE_MAX,
 } from './uiState.js'
 
 const THEMES = [
@@ -28,6 +30,8 @@ export function TweaksPanel() {
   const colorTheme = colorThemeSignal.value
   const density = densitySignal.value
   const rail = railSignal.value
+  const uiFontSize = uiFontSizeSignal.value
+  const terminalFontSize = terminalFontSizeSignal.value
   const close = () => (tweaksOpenSignal.value = false)
 
   return html`
@@ -77,6 +81,38 @@ export function TweaksPanel() {
                       class=${`seg-btn ${density === d ? 'on' : ''}`}
                       onClick=${() => (densitySignal.value = d)}>${d}</button>
             `)}
+          </div>
+        </div>
+        <div>
+          <label>UI FONT SIZE</label>
+          <div class="font-size-control">
+            <button type="button" aria-label="Decrease UI font size"
+                    disabled=${uiFontSize <= UI_FONT_SIZE_MIN}
+                    onClick=${() => (uiFontSizeSignal.value = Math.max(UI_FONT_SIZE_MIN, uiFontSize - 1))}>−</button>
+            <input type="range" min=${UI_FONT_SIZE_MIN} max=${UI_FONT_SIZE_MAX} step="1"
+                   value=${uiFontSize} aria-label="UI font size"
+                   data-testid="tweaks-ui-font-size"
+                   onInput=${e => (uiFontSizeSignal.value = Number(e.currentTarget.value))}/>
+            <button type="button" aria-label="Increase UI font size"
+                    disabled=${uiFontSize >= UI_FONT_SIZE_MAX}
+                    onClick=${() => (uiFontSizeSignal.value = Math.min(UI_FONT_SIZE_MAX, uiFontSize + 1))}>+</button>
+            <output data-testid="tweaks-ui-font-size-value">${uiFontSize}px</output>
+          </div>
+        </div>
+        <div>
+          <label>TERMINAL FONT SIZE</label>
+          <div class="font-size-control">
+            <button type="button" aria-label="Decrease terminal font size"
+                    disabled=${terminalFontSize <= TERMINAL_FONT_SIZE_MIN}
+                    onClick=${() => (terminalFontSizeSignal.value = Math.max(TERMINAL_FONT_SIZE_MIN, terminalFontSize - 1))}>−</button>
+            <input type="range" min=${TERMINAL_FONT_SIZE_MIN} max=${TERMINAL_FONT_SIZE_MAX} step="1"
+                   value=${terminalFontSize} aria-label="Terminal font size"
+                   data-testid="tweaks-terminal-font-size"
+                   onInput=${e => (terminalFontSizeSignal.value = Number(e.currentTarget.value))}/>
+            <button type="button" aria-label="Increase terminal font size"
+                    disabled=${terminalFontSize >= TERMINAL_FONT_SIZE_MAX}
+                    onClick=${() => (terminalFontSizeSignal.value = Math.min(TERMINAL_FONT_SIZE_MAX, terminalFontSize + 1))}>+</button>
+            <output data-testid="tweaks-terminal-font-size-value">${terminalFontSize}px</output>
           </div>
         </div>
         <div>

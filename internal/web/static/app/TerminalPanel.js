@@ -8,7 +8,7 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { EmptyStateDashboard } from './EmptyStateDashboard.js'
-import { colorThemeSignal } from './uiState.js'
+import { colorThemeSignal, terminalFontSizeSignal } from './uiState.js'
 
 function terminalTheme() {
   const styles = getComputedStyle(document.documentElement)
@@ -84,6 +84,7 @@ export function TerminalPanel() {
   const ctxRef = useRef(null)  // { terminal, fitAddon, ws, resizeObserver, controller, decoder, reconnectTimer, reconnectAttempt, wsReconnectEnabled, terminalAttached }
   const sessionId = selectedIdSignal.value
   const colorTheme = colorThemeSignal.value
+  const terminalFontSize = terminalFontSizeSignal.value
   // #782: terminal-fatal errors (e.g. TMUX_SESSION_NOT_FOUND) render as a
   // banner overlay rather than a `[error:CODE]` line on every WS reconnect.
   // null when there's no fatal error; an object { code, message, hint }
@@ -147,7 +148,7 @@ export function TerminalPanel() {
       cursorBlink: !mobile,
       disableStdin: false,
       fontFamily: 'IBM Plex Mono, Menlo, Consolas, monospace',
-      fontSize: 13,
+      fontSize: terminalFontSize,
       scrollback: 10000,
       theme: terminalTheme(),
     })
@@ -410,6 +411,20 @@ export function TerminalPanel() {
     }
   }, [colorTheme])
 
+  // Resize xterm in place. Recreating the terminal would drop scrollback and
+  // reconnect its WebSocket, so font changes update the option, refit, and
+  // explicitly propagate the resulting rows/columns to the tmux PTY.
+  useEffect(() => {
+    const ctx = ctxRef.current
+    if (!ctx?.terminal || !ctx.fitAddon) return
+    ctx.terminal.options.fontSize = terminalFontSize
+    ctx.fitAddon.fit()
+    const { cols, rows } = ctx.terminal
+    if (cols >= 10 && rows >= 3 && ctx.ws?.readyState === WebSocket.OPEN && ctx.terminalAttached) {
+      ctx.ws.send(JSON.stringify({ type: 'resize', cols, rows }))
+    }
+  }, [terminalFontSize])
+
   if (!sessionId) {
     return html`<${EmptyStateDashboard} />`
   }
@@ -439,7 +454,8 @@ export function TerminalPanel() {
   // outer padding and flex sizing, so this component only renders the
   // inner frame + xterm canvas.
   return html`
-    <div class="term-frame" style="position: relative;">
+    <div class="term-frame" style="position: relative;"
+         data-terminal-font-size=${terminalFontSize}>
       <div class="term-strip">
         <span class="tdots"><i/><i/><i/></span>
         <span class="tpath">session · ${sessionId}</span>
