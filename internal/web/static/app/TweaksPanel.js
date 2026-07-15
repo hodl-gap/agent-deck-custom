@@ -3,8 +3,17 @@
 import { html } from 'htm/preact'
 import { Icon, ICONS } from './icons.js'
 import {
-  tweaksOpenSignal, accentSignal, densitySignal, railSignal,
+  tweaksOpenSignal, accentSignal, colorThemeSignal, densitySignal, railSignal,
 } from './uiState.js'
+
+const THEMES = [
+  { id: 'tokyo-night', label: 'Tokyo Night', colors: ['#1a1b26', '#24283b', '#7aa2f7'] },
+  { id: 'catppuccin-mocha', label: 'Catppuccin Mocha', colors: ['#1e1e2e', '#313244', '#cba6f7'] },
+  { id: 'gruvbox-dark', label: 'Gruvbox', colors: ['#282828', '#3c3836', '#d79921'] },
+  { id: 'nord', label: 'Nord', colors: ['#2e3440', '#3b4252', '#88c0d0'] },
+  { id: 'oled-black', label: 'OLED Black', colors: ['#000000', '#111111', '#7dcfff'] },
+  { id: 'light', label: 'Light', colors: ['#f5f7fb', '#ffffff', '#2959aa'] },
+]
 
 const SWATCHES = [
   { id: 'blue',   color: 'var(--tn-blue)' },
@@ -16,6 +25,7 @@ const SWATCHES = [
 export function TweaksPanel() {
   if (!tweaksOpenSignal.value) return null
   const accent = accentSignal.value
+  const colorTheme = colorThemeSignal.value
   const density = densitySignal.value
   const rail = railSignal.value
   const close = () => (tweaksOpenSignal.value = false)
@@ -30,6 +40,22 @@ export function TweaksPanel() {
         </button>
       </div>
       <div class="tb">
+        <div>
+          <label>THEME</label>
+          <div class="theme-grid">
+            ${THEMES.map(theme => html`
+              <button key=${theme.id}
+                      data-testid=${`tweaks-theme-${theme.id}`}
+                      class=${`theme-choice ${colorTheme === theme.id ? 'on' : ''}`}
+                      onClick=${() => (colorThemeSignal.value = theme.id)}>
+                <span class="theme-preview">
+                  ${theme.colors.map(color => html`<i key=${color} style=${{ background: color }}/>`)}
+                </span>
+                <span>${theme.label}</span>
+              </button>
+            `)}
+          </div>
+        </div>
         <div>
           <label>ACCENT</label>
           <div class="swatch-row">

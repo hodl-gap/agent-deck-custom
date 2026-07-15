@@ -36,6 +36,12 @@ export const tweaksOpenSignal = signal(false)
 export const accentSignal = signal(loadJSON('agentdeck.accent', 'blue'))
 persist(accentSignal, 'agentdeck.accent')
 
+// Full color theme: surfaces, text, borders, statuses, and terminal colors.
+export const COLOR_THEME_IDS = ['tokyo-night', 'catppuccin-mocha', 'gruvbox-dark', 'nord', 'oled-black', 'light']
+const storedColorTheme = loadJSON('agentdeck.colorTheme', 'tokyo-night')
+export const colorThemeSignal = signal(COLOR_THEME_IDS.includes(storedColorTheme) ? storedColorTheme : 'tokyo-night')
+persist(colorThemeSignal, 'agentdeck.colorTheme')
+
 // Density (drives body[data-density]).
 export const densitySignal = signal(loadJSON('agentdeck.density', 'balanced'))
 persist(densitySignal, 'agentdeck.density')
@@ -75,9 +81,11 @@ export const profileSignal = signal('')
 effect(() => {
   if (typeof document === 'undefined') return
   document.documentElement.dataset.accent = accentSignal.value
+  document.documentElement.dataset.colorTheme = colorThemeSignal.value
   document.documentElement.dataset.density = densitySignal.value
   document.documentElement.dataset.rail = railSignal.value
   document.body.dataset.accent = accentSignal.value
+  document.body.dataset.colorTheme = colorThemeSignal.value
   document.body.dataset.density = densitySignal.value
   document.body.dataset.rail = railSignal.value
 })

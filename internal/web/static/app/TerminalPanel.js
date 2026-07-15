@@ -8,6 +8,18 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { EmptyStateDashboard } from './EmptyStateDashboard.js'
+import { colorThemeSignal } from './uiState.js'
+
+function terminalTheme() {
+  const styles = getComputedStyle(document.documentElement)
+  const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback
+  return {
+    background: read('--terminal-bg', '#0b0f1a'),
+    foreground: read('--terminal-fg', '#d9e2ec'),
+    cursor: read('--terminal-cursor', '#9ecbff'),
+    selectionBackground: read('--terminal-selection', 'rgba(122,162,247,.28)'),
+  }
+}
 
 // Mobile detection: pointer:coarse for touch devices
 function isMobileDevice() {
@@ -71,6 +83,7 @@ export function TerminalPanel() {
   const containerRef = useRef(null)
   const ctxRef = useRef(null)  // { terminal, fitAddon, ws, resizeObserver, controller, decoder, reconnectTimer, reconnectAttempt, wsReconnectEnabled, terminalAttached }
   const sessionId = selectedIdSignal.value
+  const colorTheme = colorThemeSignal.value
   // #782: terminal-fatal errors (e.g. TMUX_SESSION_NOT_FOUND) render as a
   // banner overlay rather than a `[error:CODE]` line on every WS reconnect.
   // null when there's no fatal error; an object { code, message, hint }
@@ -136,11 +149,7 @@ export function TerminalPanel() {
       fontFamily: 'IBM Plex Mono, Menlo, Consolas, monospace',
       fontSize: 13,
       scrollback: 10000,
-      theme: {
-        background: '#0a1220',
-        foreground: '#d9e2ec',
-        cursor: '#9ecbff',
-      },
+      theme: terminalTheme(),
     })
 
     const fitAddon = new FitAddon()
@@ -393,6 +402,13 @@ export function TerminalPanel() {
       cleanup()
     }
   }, [sessionId, reconnectKey, cleanup])
+
+  // Re-theme xterm without reconnecting its socket or losing scrollback.
+  useEffect(() => {
+    if (ctxRef.current?.terminal) {
+      ctxRef.current.terminal.options.theme = terminalTheme()
+    }
+  }, [colorTheme])
 
   if (!sessionId) {
     return html`<${EmptyStateDashboard} />`
