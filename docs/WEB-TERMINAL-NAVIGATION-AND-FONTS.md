@@ -29,10 +29,11 @@ Values persist in browser local storage as `agentdeck.uiFontSize` and
 
 ## Pointer-selection contract
 
-Plain primary-button drag is owned by xterm text selection in every embedded
-session. This is enforced at the web-terminal boundary because full-screen
-TUIs differ: Codex enables terminal mouse reporting and would otherwise consume
-the drag, while Claude currently leaves it to xterm.
+Plain primary-button drag is owned by xterm text selection in Codex sessions.
+This is enforced at the web-terminal boundary because Codex enables terminal
+mouse reporting and would otherwise consume the drag. Claude keeps its
+transcript inside an alternate-screen TUI and owns its native pointer/scroll
+behavior; intercepting its pointer would prevent access to transcript history.
 
 The terminal host rewrites an unmodified primary-button `mousedown` as xterm's
 Shift-modified force-selection gesture. Xterm continues to own movement,
@@ -40,10 +41,24 @@ autoscroll, multi-click selection, and release. Explicitly modified clicks and
 non-primary buttons are not rewritten.
 
 When a pointer selection completes, the terminal copies the final xterm
-selection to the browser clipboard exactly once on `mouseup`. It does not copy
-each intermediate range emitted while dragging. Successful copies produce a
-short-lived confirmation toast; an unavailable or denied Clipboard API is a
-visible hard failure, not silent degradation.
+selection to the browser clipboard exactly once on `mouseup` for Codex. It does
+not copy each intermediate range emitted while dragging. Successful copies
+produce a short-lived confirmation toast; an unavailable or denied Clipboard
+API is a visible hard failure, not silent degradation.
+
+Every web attach creates a fresh xterm instance. Once the live bridge is
+attached, the browser requests a serialized scrollback snapshot. Under the
+same writer lock used by live PTY output, the server captures up to 2,000
+retained tmux history lines (excluding the visible pane) plus the current pane,
+normalizes them to PTY-style CRLF, and sends one ordered reconstruction frame.
+The frame first exits the tmux attach client's alternate screen (`CSI ? 1049
+l`), then clears only the visible display (`CSI 2 J`, never the scrollback-
+destroying `CSI 3 J`), writes history, and writes a full visible pane so all
+history is pushed into xterm scrollback without a timing-based redraw. Capture
+failures are logged and surfaced as `SCROLLBACK_RESTORE_FAILED`; live attachment
+continues explicitly instead of silently pretending history was restored.
+Codex is launched with `--no-alt-screen` in the local Agent Deck configuration
+so its transcript is eligible for tmux history retention.
 
 This policy intentionally does not alter keyboard ownership. In particular,
 `Ctrl+C` is still sent to the attached process as an interrupt; there is no
@@ -54,4 +69,6 @@ because selection has priority there.
 The implementation and contract must remain aligned in:
 
 - `internal/web/static/app/TerminalPanel.js`
+- `internal/web/handlers_ws.go`
+- `internal/web/terminal_bridge.go`
 - `tests/e2e/visual/terminal-force-selection.spec.ts`

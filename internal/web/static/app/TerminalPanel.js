@@ -2,7 +2,7 @@
 // Ports createTerminalUI, connectWS, installTerminalTouchScroll from app.js
 import { html } from 'htm/preact'
 import { useEffect, useRef, useCallback, useState } from 'preact/hooks'
-import { selectedIdSignal, authTokenSignal, wsStateSignal, readOnlySignal } from './state.js'
+import { selectedIdSignal, sessionsSignal, authTokenSignal, wsStateSignal, readOnlySignal } from './state.js'
 import { apiFetch } from './api.js'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -157,6 +157,9 @@ export function TerminalPanel() {
   const containerRef = useRef(null)
   const ctxRef = useRef(null)  // { terminal, fitAddon, ws, resizeObserver, controller, decoder, reconnectTimer, reconnectAttempt, wsReconnectEnabled, terminalAttached }
   const sessionId = selectedIdSignal.value
+  const sessionTool = (
+    sessionsSignal.value.find(item => item?.session?.id === sessionId)?.session?.tool || ''
+  ).toLowerCase()
   const colorTheme = colorThemeSignal.value
   const terminalFontSize = terminalFontSizeSignal.value
   // #782: terminal-fatal errors (e.g. TMUX_SESSION_NOT_FOUND) render as a
@@ -262,11 +265,13 @@ export function TerminalPanel() {
     // cleanup that only removed touchstart.
     const controller = new AbortController()
 
-    // Keep drag-to-select consistent across Claude, Codex, and other TUIs.
-    // Codex's mouse protocol would otherwise consume the drag before xterm's
-    // selection service sees it.
-    installForcedTerminalSelection(container, controller)
-    installSelectionClipboard(container, terminal, controller)
+    // Codex uses xterm selection over history restored from tmux. Claude owns
+    // its transcript inside an alternate-screen TUI (tmux has no history to
+    // restore there), so its native pointer/scroll behavior must remain intact.
+    if (sessionTool === 'codex') {
+      installForcedTerminalSelection(container, controller)
+      installSelectionClipboard(container, terminal, controller)
+    }
 
     // PERF-D: hint the browser to preload the WebGL addon in parallel with
     // the WebSocket open. The static import at the top of this file still
@@ -420,9 +425,12 @@ export function TerminalPanel() {
               } else if (payload.event === 'terminal_attached') {
                 ctx.terminalAttached = true
                 scheduleFitAndResize(0)
+                ws.send(JSON.stringify({ type: 'scrollback' }))
               } else if (payload.event === 'session_closed') {
                 ctx.terminalAttached = false
               }
+            } else if (payload.type === 'scrollback') {
+              if (typeof payload.data === 'string' && payload.data) terminal.write(payload.data)
             } else if (payload.type === 'error') {
               if (payload.code === 'TERMINAL_ATTACH_FAILED' || payload.code === 'TMUX_SESSION_NOT_FOUND') {
                 ctx.terminalAttached = false

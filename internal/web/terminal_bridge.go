@@ -1,11 +1,13 @@
 package web
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -16,6 +18,82 @@ import (
 )
 
 var ErrTmuxSessionNotFound = errors.New("tmux session not found")
+
+const maxWebScrollbackLines = 2000
+
+// captureTmuxHistory returns only retained history, excluding the currently
+// visible pane. A web attach starts with a new xterm instance; without this
+// prelude, tmux redraws only the current screen and all persisted scrollback is
+// inaccessible even though tmux still owns it.
+func captureTmuxHistory(tmuxSession, tmuxSocketName string) ([]byte, error) {
+	countCmd := tmuxCommand(tmuxSocketName, "display-message", "-p", "-t", tmuxSession, "#{history_size}")
+	countOutput, err := countCmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("read tmux history size: %w: %s", err, strings.TrimSpace(string(countOutput)))
+	}
+
+	historySize, err := strconv.Atoi(strings.TrimSpace(string(countOutput)))
+	if err != nil {
+		return nil, fmt.Errorf("parse tmux history size %q: %w", strings.TrimSpace(string(countOutput)), err)
+	}
+	if historySize <= 0 {
+		return nil, nil
+	}
+	if historySize > maxWebScrollbackLines {
+		historySize = maxWebScrollbackLines
+	}
+
+	captureCmd := tmuxCommand(
+		tmuxSocketName,
+		"capture-pane", "-p", "-e", "-J", "-t", tmuxSession,
+		"-S", fmt.Sprintf("-%d", historySize), "-E", "-1",
+	)
+	captured, err := captureCmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("capture tmux history: %w: %s", err, strings.TrimSpace(string(captured)))
+	}
+	if len(captured) == 0 {
+		return nil, nil
+	}
+
+	// xterm is configured with convertEol=false. tmux capture-pane emits LF,
+	// while a real PTY emits CRLF; normalize the prelude so every logical line
+	// starts in column zero instead of stair-stepping across the screen.
+	return normalizeCapturedHistory(captured), nil
+}
+
+func normalizeCapturedHistory(captured []byte) []byte {
+	captured = bytes.ReplaceAll(captured, []byte("\r\n"), []byte("\n"))
+	captured = bytes.ReplaceAll(captured, []byte("\r"), []byte("\n"))
+	return bytes.ReplaceAll(captured, []byte("\n"), []byte("\r\n"))
+}
+
+func captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName string) ([]byte, error) {
+	history, err := captureTmuxHistory(tmuxSession, tmuxSocketName)
+	if err != nil {
+		return nil, err
+	}
+	if len(history) == 0 {
+		return nil, nil
+	}
+
+	visibleCmd := tmuxCommand(tmuxSocketName, "capture-pane", "-p", "-e", "-t", tmuxSession)
+	visible, err := visibleCmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("capture visible tmux pane: %w: %s", err, strings.TrimSpace(string(visible)))
+	}
+	visible = normalizeCapturedHistory(visible)
+	visible = bytes.TrimSuffix(visible, []byte("\r\n"))
+
+	snapshot := make([]byte, 0, len(history)+len(visible)+15)
+	// tmux attach-session enters the client terminal's alternate screen even
+	// when the pane application (Codex --no-alt-screen) does not. Exit that
+	// client-side buffer first or xterm will correctly discard all scrollback.
+	snapshot = append(snapshot, []byte("\x1b[?1049l\x1b[2J\x1b[H")...)
+	snapshot = append(snapshot, history...)
+	snapshot = append(snapshot, visible...)
+	return snapshot, nil
+}
 
 type wsConnWriter struct {
 	conn *websocket.Conn
@@ -38,6 +116,29 @@ func (w *wsConnWriter) WriteBinary(data []byte) error {
 	defer w.mu.Unlock()
 	_ = w.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	return w.conn.WriteMessage(websocket.BinaryMessage, data)
+}
+
+// WriteScrollbackSnapshot serializes capture against streamOutput using the
+// same writer lock. Frames already read from the PTY precede the snapshot;
+// later frames follow it, so xterm never sees an interleaved reconstruction.
+func (w *wsConnWriter) WriteScrollbackSnapshot(tmuxSession, tmuxSocketName, sessionID string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	snapshot, err := captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName)
+	if err != nil {
+		return err
+	}
+	if len(snapshot) == 0 {
+		return nil
+	}
+	_ = w.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	return w.conn.WriteJSON(wsServerMessage{
+		Type:      "scrollback",
+		Data:      string(snapshot),
+		SessionID: sessionID,
+		Time:      time.Now().UTC(),
+	})
 }
 
 type tmuxPTYBridge struct {

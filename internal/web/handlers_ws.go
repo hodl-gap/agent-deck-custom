@@ -22,6 +22,7 @@ type wsClientMessage struct {
 
 type wsServerMessage struct {
 	Type      string    `json:"type"` // status, error
+	Data      string    `json:"data,omitempty"`
 	Event     string    `json:"event,omitempty"`
 	Code      string    `json:"code,omitempty"`
 	Message   string    `json:"message,omitempty"`
@@ -229,11 +230,35 @@ func (s *Server) handleSessionWS(w http.ResponseWriter, r *http.Request) {
 					Time:      time.Now().UTC(),
 				})
 			}
+		case "scrollback":
+			if bridge == nil {
+				_ = writer.WriteJSON(wsServerMessage{
+					Type:      "error",
+					Code:      "NO_TERMINAL_BRIDGE",
+					Message:   "terminal bridge is not attached",
+					SessionID: sessionID,
+					Time:      time.Now().UTC(),
+				})
+				continue
+			}
+			if err := writer.WriteScrollbackSnapshot(menuSession.TmuxSession, menuSession.TmuxSocketName, sessionID); err != nil {
+				logging.ForComponent(logging.CompWeb).Error("terminal_scrollback_restore_failed",
+					slog.String("session_id", sessionID),
+					slog.String("tmux_session", menuSession.TmuxSession),
+					slog.String("error", err.Error()))
+				_ = writer.WriteJSON(wsServerMessage{
+					Type:      "error",
+					Code:      "SCROLLBACK_RESTORE_FAILED",
+					Message:   "tmux history could not be restored; live terminal remains attached",
+					SessionID: sessionID,
+					Time:      time.Now().UTC(),
+				})
+			}
 		default:
 			_ = writer.WriteJSON(wsServerMessage{
 				Type:      "error",
 				Code:      "UNSUPPORTED_MESSAGE",
-				Message:   "supported message types: ping,input,resize",
+				Message:   "supported message types: ping,input,resize,scrollback",
 				SessionID: sessionID,
 				Time:      time.Now().UTC(),
 			})

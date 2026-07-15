@@ -17,7 +17,10 @@ test.describe('web terminal pointer-selection contract', () => {
     expect(src).toContain('event.stopImmediatePropagation()');
     expect(src).toContain("new EventCtor('mousedown'");
     expect(src).toContain('shiftKey: true');
+    expect(src).toContain("if (sessionTool === 'codex')");
     expect(src).toContain('installForcedTerminalSelection(container, controller)');
+    expect(src).toContain("ws.send(JSON.stringify({ type: 'scrollback' }))");
+    expect(src).toContain("payload.type === 'scrollback'");
     expect(src).toMatch(/capture:\s*true,\s*signal:\s*controller\.signal/);
   });
 
