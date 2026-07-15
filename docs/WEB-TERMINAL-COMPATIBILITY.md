@@ -17,6 +17,8 @@ history behavior therefore has to assign one unambiguous owner for each tool.
 - A completed selection is copied through the browser Clipboard API.
 - Wheel events must not reach tmux. tmux otherwise enters copy mode and hides
   the xterm history that the web client restored.
+- A persistent vertical history control directly calls xterm's `scrollToLine`;
+  it must remain usable independently of wheel and drag-selection behavior.
 - `Ctrl+C` remains process input; it is never repurposed as Copy.
 
 ### Claude

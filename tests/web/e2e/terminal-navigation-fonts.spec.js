@@ -95,6 +95,8 @@ test.describe('tool-specific terminal pointer ownership', () => {
     await focusXterm(page)
 
     await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-wheel-owner', 'xterm-history')
+    await expect(page.getByTestId('codex-history-scrollbar')).toBeVisible()
+    await expect(page.getByTestId('codex-history-scrollbar')).toHaveAttribute('aria-label', 'Codex terminal history')
     const reachedTarget = await page.evaluate(() => {
       const screen = document.querySelector('.xterm-screen')
       let reached = false
@@ -130,6 +132,7 @@ test.describe('tool-specific terminal pointer ownership', () => {
     await focusXterm(page)
 
     await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-wheel-owner', 'agent-tui')
+    await expect(page.getByTestId('codex-history-scrollbar')).toHaveCount(0)
 
     const bounds = await page.locator('.xterm-screen').boundingBox()
     await page.evaluate(() => {

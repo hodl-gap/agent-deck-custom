@@ -265,6 +265,7 @@ function installSelectionClipboard(container, terminal, controller) {
 
 export function TerminalPanel() {
   const containerRef = useRef(null)
+  const historyScrollbarRef = useRef(null)
   const ctxRef = useRef(null)  // { terminal, fitAddon, ws, resizeObserver, controller, decoder, reconnectTimer, reconnectAttempt, wsReconnectEnabled, terminalAttached }
   const sessionId = selectedIdSignal.value
   const sessionTool = (
@@ -374,6 +375,28 @@ export function TerminalPanel() {
     // listeners in one call -- replaces the previously incomplete manual
     // cleanup that only removed touchstart.
     const controller = new AbortController()
+
+    // Keep an explicit browser control synchronized with xterm's normal
+    // buffer. This is intentionally independent of wheel and selection-drag
+    // handling, giving Codex users a deterministic way to reach all restored
+    // history even when a host browser's pointer behavior differs.
+    const syncHistoryScrollbar = () => {
+      const scrollbar = historyScrollbarRef.current
+      if (!scrollbar || sessionTool !== 'codex') return
+      const buffer = terminal.buffer.active
+      const max = Math.max(0, buffer.baseY)
+      const position = Math.min(max, Math.max(0, buffer.viewportY))
+      scrollbar.max = String(max)
+      scrollbar.value = String(position)
+      scrollbar.disabled = max === 0
+      scrollbar.dataset.historyMax = String(max)
+      scrollbar.dataset.historyPosition = String(position)
+      scrollbar.setAttribute('aria-valuetext', `history line ${position} of ${max}`)
+    }
+    const historyScrollDisposable = terminal.onScroll(syncHistoryScrollbar)
+    const historyWriteDisposable = terminal.onWriteParsed(syncHistoryScrollbar)
+    const historyBufferDisposable = terminal.buffer.onBufferChange(syncHistoryScrollbar)
+    syncHistoryScrollbar()
 
     // Codex uses xterm selection over history restored from tmux. Claude owns
     // its transcript inside an alternate-screen TUI (tmux has no history to
@@ -600,6 +623,9 @@ export function TerminalPanel() {
     // Cleanup on unmount or sessionId change
     return () => {
       inputDisposable.dispose()
+      historyScrollDisposable.dispose()
+      historyWriteDisposable.dispose()
+      historyBufferDisposable.dispose()
       clearTimeout(resizeTimer)
       cleanup()
     }
@@ -650,6 +676,14 @@ export function TerminalPanel() {
     }
   }
 
+  function handleHistoryScrollbar(event) {
+    const terminal = ctxRef.current?.terminal
+    if (!terminal) return
+    const line = Number.parseInt(event.currentTarget.value, 10)
+    if (!Number.isFinite(line)) return
+    terminal.scrollToLine(line)
+  }
+
   // PR-B: outer chrome uses the bundle's `.term-frame` look.
   // The `.term-wrap` parent (provided by panes/TerminalPane.js) supplies
   // outer padding and flex sizing, so this component only renders the
@@ -664,7 +698,19 @@ export function TerminalPanel() {
         <span style="flex: 1;"/>
       </div>
       <div style="flex: 1; min-height: 0; min-width: 0; overflow: hidden; padding: 14px 16px;">
-        <div ref=${containerRef} style="height: 100%; width: 100%; overflow: hidden;"/>
+        <div class="terminal-stage">
+          <div ref=${containerRef} class="terminal-xterm-host"/>
+          ${sessionTool === 'codex' && html`
+            <input ref=${historyScrollbarRef}
+                   class="codex-history-scrollbar"
+                   data-testid="codex-history-scrollbar"
+                   type="range" min="0" max="0" step="1"
+                   orient="vertical"
+                   aria-label="Codex terminal history"
+                   aria-valuetext="history line 0 of 0"
+                   onInput=${handleHistoryScrollbar}/>
+          `}
+        </div>
       </div>
       ${fatalError && html`
         <div role="alert"
