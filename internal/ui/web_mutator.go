@@ -149,7 +149,10 @@ func (m *WebMutator) StartSession(id string) error {
 	if inst == nil {
 		return fmt.Errorf("session not found: %s", id)
 	}
-	return inst.Start()
+	if err := inst.Start(); err != nil {
+		return err
+	}
+	return m.persistLifecycleMutationIfHeadless()
 }
 
 // StopSession kills (stops) a running session by ID.
@@ -165,7 +168,10 @@ func (m *WebMutator) StopSession(id string) error {
 	if inst == nil {
 		return fmt.Errorf("session not found: %s", id)
 	}
-	return inst.Kill()
+	if err := inst.Kill(); err != nil {
+		return err
+	}
+	return m.persistLifecycleMutationIfHeadless()
 }
 
 // RestartSession restarts a session by ID.
@@ -181,7 +187,13 @@ func (m *WebMutator) RestartSession(id string) error {
 	if inst == nil {
 		return fmt.Errorf("session not found: %s", id)
 	}
-	return inst.Restart()
+	if err := inst.Restart(); err != nil {
+		return err
+	}
+	// Restart may recreate tmux with a new generated name. Persist that exact
+	// identity before acknowledging the HTTP request; otherwise the terminal
+	// bridge keeps targeting the dead pre-restart name.
+	return m.persistLifecycleMutationIfHeadless()
 }
 
 // DeleteSession kills a session and removes it from persistent storage.
@@ -234,7 +246,20 @@ func (m *WebMutator) CloseSession(id string) error {
 	if inst == nil {
 		return fmt.Errorf("session not found: %s", id)
 	}
-	return inst.Kill()
+	if err := inst.Kill(); err != nil {
+		return err
+	}
+	return m.persistLifecycleMutationIfHeadless()
+}
+
+// persistLifecycleMutationIfHeadless closes the hydrate -> mutate -> persist
+// transaction for web --no-tui. Live TUI mode has a separate single-writer
+// persistence loop, so writing here would race that owner.
+func (m *WebMutator) persistLifecycleMutationIfHeadless() error {
+	if m.h == nil || !m.h.IsHeadless() {
+		return nil
+	}
+	return m.persistAllInstances()
 }
 
 // ArchiveSession stops the session process and marks it archived so it

@@ -99,6 +99,36 @@ func TestIssue1397_HeadlessDeleteUnknownStillErrors(t *testing.T) {
 	}
 }
 
+func TestHeadlessRestartPersistsRecreatedTmuxMapping(t *testing.T) {
+	h, storage := newHeadlessHomeForTest(t, "_test_headless_restart_mapping")
+	seed := seedSession(t, storage, nil, "headless-restart-map-001", "mapping-restart")
+	m := NewWebMutator(h)
+
+	if err := m.RestartSession(seed.ID); err != nil {
+		t.Fatalf("RestartSession: %v", err)
+	}
+	inst := h.instanceByID[seed.ID]
+	if inst == nil || inst.GetTmuxSession() == nil {
+		t.Fatal("restarted in-memory instance has no tmux binding")
+	}
+	defer func() { _ = inst.Kill() }()
+	liveName := inst.GetTmuxSession().Name
+	if liveName == "" || !inst.GetTmuxSession().Exists() {
+		t.Fatalf("restarted tmux is not live: %q", liveName)
+	}
+
+	reloaded, _, err := storage.LoadWithGroups()
+	if err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if len(reloaded) != 1 || reloaded[0].GetTmuxSession() == nil {
+		t.Fatalf("unexpected reloaded instances: %+v", reloaded)
+	}
+	if got := reloaded[0].GetTmuxSession().Name; got != liveName {
+		t.Fatalf("persisted tmux mapping = %q, live = %q", got, liveName)
+	}
+}
+
 // TestIssue1397_HeadlessCreateGroupDoesNotTripGuard verifies that creating a
 // group while sessions exist in storage does not trip the empty-SaveInstances
 // data-loss guard. Pre-fix, persistAllInstances/SaveWithGroups ran with the
