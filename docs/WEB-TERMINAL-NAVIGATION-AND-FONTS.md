@@ -39,11 +39,17 @@ Shift-modified force-selection gesture. Xterm continues to own movement,
 autoscroll, multi-click selection, and release. Explicitly modified clicks and
 non-primary buttons are not rewritten.
 
+When a pointer selection completes, the terminal copies the final xterm
+selection to the browser clipboard exactly once on `mouseup`. It does not copy
+each intermediate range emitted while dragging. Successful copies produce a
+short-lived confirmation toast; an unavailable or denied Clipboard API is a
+visible hard failure, not silent degradation.
+
 This policy intentionally does not alter keyboard ownership. In particular,
 `Ctrl+C` is still sent to the attached process as an interrupt; there is no
-selection-aware copy override. The tradeoff is equally explicit: a TUI cannot
-use plain left-button click/drag interactions through the web dashboard because
-selection has priority there.
+selection-aware keyboard override. The tradeoff is equally explicit: a TUI
+cannot use plain left-button click/drag interactions through the web dashboard
+because selection has priority there.
 
 The implementation and contract must remain aligned in:
 

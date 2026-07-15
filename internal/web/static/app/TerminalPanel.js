@@ -9,6 +9,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { EmptyStateDashboard } from './EmptyStateDashboard.js'
 import { colorThemeSignal, terminalFontSizeSignal } from './uiState.js'
+import { addToast } from './Toast.js'
 
 function terminalTheme() {
   const styles = getComputedStyle(document.documentElement)
@@ -127,6 +128,31 @@ function installForcedTerminalSelection(container, controller) {
   }, { capture: true, signal: controller.signal })
 }
 
+// Copy once, when the pointer gesture completes. Copying on every
+// onSelectionChange emission would repeatedly overwrite the clipboard with
+// partial drag ranges and can race the final selection. Ctrl+C remains wholly
+// owned by the attached process.
+function installSelectionClipboard(container, terminal, controller) {
+  if (!container || !terminal) return
+
+  container.addEventListener('mouseup', () => {
+    const selectedText = terminal.getSelection()
+    if (!selectedText) return
+
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      addToast('Clipboard access is unavailable; the terminal selection was not copied.', 'error')
+      return
+    }
+
+    navigator.clipboard.writeText(selectedText).then(() => {
+      addToast(`Copied ${selectedText.length} characters from the terminal.`, 'success')
+    }).catch((error) => {
+      const reason = error?.message ? `: ${error.message}` : ''
+      addToast(`Clipboard write failed${reason}`, 'error')
+    })
+  }, { signal: controller.signal })
+}
+
 export function TerminalPanel() {
   const containerRef = useRef(null)
   const ctxRef = useRef(null)  // { terminal, fitAddon, ws, resizeObserver, controller, decoder, reconnectTimer, reconnectAttempt, wsReconnectEnabled, terminalAttached }
@@ -240,6 +266,7 @@ export function TerminalPanel() {
     // Codex's mouse protocol would otherwise consume the drag before xterm's
     // selection service sees it.
     installForcedTerminalSelection(container, controller)
+    installSelectionClipboard(container, terminal, controller)
 
     // PERF-D: hint the browser to preload the WebGL addon in parallel with
     // the WebSocket open. The static import at the top of this file still

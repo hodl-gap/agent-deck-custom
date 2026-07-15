@@ -21,11 +21,15 @@ test.describe('web terminal pointer-selection contract', () => {
     expect(src).toMatch(/capture:\s*true,\s*signal:\s*controller\.signal/);
   });
 
-  test('does not install a Ctrl+C or selection-aware keyboard override', () => {
+  test('copies the final pointer selection without installing a Ctrl+C override', () => {
     const src = readFileSync(TERMINAL_PANEL_PATH, 'utf-8');
 
+    expect(src).toContain('function installSelectionClipboard(container, terminal, controller)');
+    expect(src).toContain("container.addEventListener('mouseup'");
+    expect(src).toContain('terminal.getSelection()');
+    expect(src).toContain('navigator.clipboard.writeText(selectedText)');
+    expect(src).toContain('installSelectionClipboard(container, terminal, controller)');
     expect(src).not.toContain('attachCustomKeyEventHandler');
     expect(src).not.toContain('terminal.hasSelection()');
-    expect(src).not.toContain('terminal.getSelection()');
   });
 });
