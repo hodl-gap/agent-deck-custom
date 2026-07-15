@@ -9,6 +9,8 @@ history behavior therefore has to assign one unambiguous owner for each tool.
 ### Codex
 
 - Codex launches with `--no-alt-screen` so tmux retains its transcript.
+- The web xterm rejects DECSET 47/1047/1049 for Codex, preventing a tmux attach
+  client from hiding restored history in a zero-scrollback alternate buffer.
 - On web attach, the server restores retained tmux history into xterm.
 - xterm owns ordinary left-button selection and wheel scrolling.
 - Holding a selection within 24 pixels of the first or last visible row is

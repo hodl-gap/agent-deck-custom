@@ -341,6 +341,20 @@ export function TerminalPanel() {
       theme: terminalTheme(),
     })
 
+    // Codex is launched with --no-alt-screen and its durable transcript lives
+    // in xterm's normal buffer. tmux attach clients can still emit DECSET 1049
+    // on their own; if that reaches xterm after history restoration, xterm
+    // switches to an alternate buffer with baseY=0 and every scroll mechanism
+    // correctly appears disabled. Ignore only alternate-screen entry for
+    // Codex. DECRST 1049 remains active so a restored snapshot can always force
+    // the terminal back to the normal buffer. Claude must retain native alt
+    // screen behavior.
+    const codexAltScreenGuard = sessionTool === 'codex'
+      ? terminal.parser.registerCsiHandler({ prefix: '?', final: 'h' }, params => (
+          params.includes(47) || params.includes(1047) || params.includes(1049)
+        ))
+      : null
+
     const fitAddon = new FitAddon()
     terminal.loadAddon(fitAddon)
     terminal.open(container)
@@ -391,6 +405,7 @@ export function TerminalPanel() {
       scrollbar.disabled = max === 0
       scrollbar.dataset.historyMax = String(max)
       scrollbar.dataset.historyPosition = String(position)
+      scrollbar.dataset.bufferType = buffer.type
       scrollbar.setAttribute('aria-valuetext', `history line ${position} of ${max}`)
     }
     const historyScrollDisposable = terminal.onScroll(syncHistoryScrollbar)
@@ -566,7 +581,12 @@ export function TerminalPanel() {
                 ctx.terminalAttached = false
               }
             } else if (payload.type === 'scrollback') {
-              if (typeof payload.data === 'string' && payload.data) terminal.write(payload.data)
+              // The write callback runs after xterm has parsed the complete
+              // snapshot. Synchronizing here is stronger than relying only on
+              // frame-level onWriteParsed events for a large JSON payload.
+              if (typeof payload.data === 'string' && payload.data) {
+                terminal.write(payload.data, syncHistoryScrollbar)
+              }
             } else if (payload.type === 'error') {
               if (payload.code === 'TERMINAL_ATTACH_FAILED' || payload.code === 'TMUX_SESSION_NOT_FOUND') {
                 ctx.terminalAttached = false
@@ -626,6 +646,7 @@ export function TerminalPanel() {
       historyScrollDisposable.dispose()
       historyWriteDisposable.dispose()
       historyBufferDisposable.dispose()
+      if (codexAltScreenGuard) codexAltScreenGuard.dispose()
       clearTimeout(resizeTimer)
       cleanup()
     }

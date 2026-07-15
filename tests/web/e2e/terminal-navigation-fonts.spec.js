@@ -97,6 +97,21 @@ test.describe('tool-specific terminal pointer ownership', () => {
     await expect(page.locator('.term-frame')).toHaveAttribute('data-terminal-wheel-owner', 'xterm-history')
     await expect(page.getByTestId('codex-history-scrollbar')).toBeVisible()
     await expect(page.getByTestId('codex-history-scrollbar')).toHaveAttribute('aria-label', 'Codex terminal history')
+    const bufferTypeAfterAltEntry = await page.evaluate(async () => {
+      const { Terminal } = await import('/static/vendor/xterm.mjs')
+      const originalScrollToLine = Terminal.prototype.scrollToLine
+      let activeTerminal = null
+      Terminal.prototype.scrollToLine = function captureTerminal(line) {
+        activeTerminal = this
+        return originalScrollToLine.call(this, line)
+      }
+      const scrollbar = document.querySelector('[data-testid="codex-history-scrollbar"]')
+      scrollbar.dispatchEvent(new Event('input', { bubbles: true }))
+      Terminal.prototype.scrollToLine = originalScrollToLine
+      await new Promise(resolve => activeTerminal.write('\x1b[?1049h', resolve))
+      return activeTerminal.buffer.active.type
+    })
+    expect(bufferTypeAfterAltEntry).toBe('normal')
     const reachedTarget = await page.evaluate(() => {
       const screen = document.querySelector('.xterm-screen')
       let reached = false
