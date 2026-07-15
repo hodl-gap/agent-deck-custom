@@ -490,7 +490,7 @@ export function TerminalPanel() {
       clearTimeout(resizeTimer)
       cleanup()
     }
-  }, [sessionId, reconnectKey, cleanup])
+  }, [sessionId, sessionTool, reconnectKey, cleanup])
 
   // Re-theme xterm without reconnecting its socket or losing scrollback.
   useEffect(() => {
