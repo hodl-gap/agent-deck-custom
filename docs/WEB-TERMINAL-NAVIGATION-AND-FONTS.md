@@ -26,3 +26,26 @@ Tweaks exposes two independent persisted settings:
 
 Values persist in browser local storage as `agentdeck.uiFontSize` and
 `agentdeck.terminalFontSize`. Invalid stored values are clamped during load.
+
+## Pointer-selection contract
+
+Plain primary-button drag is owned by xterm text selection in every embedded
+session. This is enforced at the web-terminal boundary because full-screen
+TUIs differ: Codex enables terminal mouse reporting and would otherwise consume
+the drag, while Claude currently leaves it to xterm.
+
+The terminal host rewrites an unmodified primary-button `mousedown` as xterm's
+Shift-modified force-selection gesture. Xterm continues to own movement,
+autoscroll, multi-click selection, and release. Explicitly modified clicks and
+non-primary buttons are not rewritten.
+
+This policy intentionally does not alter keyboard ownership. In particular,
+`Ctrl+C` is still sent to the attached process as an interrupt; there is no
+selection-aware copy override. The tradeoff is equally explicit: a TUI cannot
+use plain left-button click/drag interactions through the web dashboard because
+selection has priority there.
+
+The implementation and contract must remain aligned in:
+
+- `internal/web/static/app/TerminalPanel.js`
+- `tests/e2e/visual/terminal-force-selection.spec.ts`

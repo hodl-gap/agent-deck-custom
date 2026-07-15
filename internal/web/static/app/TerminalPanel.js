@@ -79,6 +79,54 @@ function installTouchScroll(container, xtermEl, controller) {
   container.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true, signal: controller.signal })
 }
 
+// Codex enables terminal mouse reporting, which makes xterm forward ordinary
+// left-button drags to the TUI instead of starting a text selection. The web
+// dashboard deliberately reserves plain left drag for selection across every
+// agent. Re-dispatching the initial press with Shift set uses xterm's public
+// force-selection gesture and leaves the rest of xterm's selection lifecycle
+// (document-level move/up listeners, autoscroll, multi-click selection) intact.
+//
+// Ctrl+C is intentionally untouched: it remains a terminal interrupt. This
+// policy only changes pointer ownership.
+function installForcedTerminalSelection(container, controller) {
+  if (!container) return
+
+  container.addEventListener('mousedown', (event) => {
+    // Rewrite only an unmodified primary-button press. Explicit modifier
+    // gestures and non-primary buttons retain their normal xterm/TUI meaning.
+    if (
+      event.button !== 0 ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey
+    ) return
+
+    const target = event.target
+    const EventCtor = target?.ownerDocument?.defaultView?.MouseEvent
+    if (!target || typeof target.dispatchEvent !== 'function' || !EventCtor) return
+
+    event.preventDefault()
+    event.stopImmediatePropagation()
+
+    target.dispatchEvent(new EventCtor('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      view: target.ownerDocument.defaultView,
+      detail: event.detail,
+      screenX: event.screenX,
+      screenY: event.screenY,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      button: event.button,
+      buttons: event.buttons,
+      relatedTarget: event.relatedTarget,
+      shiftKey: true,
+    }))
+  }, { capture: true, signal: controller.signal })
+}
+
 export function TerminalPanel() {
   const containerRef = useRef(null)
   const ctxRef = useRef(null)  // { terminal, fitAddon, ws, resizeObserver, controller, decoder, reconnectTimer, reconnectAttempt, wsReconnectEnabled, terminalAttached }
@@ -187,6 +235,11 @@ export function TerminalPanel() {
     // listeners in one call -- replaces the previously incomplete manual
     // cleanup that only removed touchstart.
     const controller = new AbortController()
+
+    // Keep drag-to-select consistent across Claude, Codex, and other TUIs.
+    // Codex's mouse protocol would otherwise consume the drag before xterm's
+    // selection service sees it.
+    installForcedTerminalSelection(container, controller)
 
     // PERF-D: hint the browser to preload the WebGL addon in parallel with
     // the WebSocket open. The static import at the top of this file still
