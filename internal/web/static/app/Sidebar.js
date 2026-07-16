@@ -41,7 +41,13 @@ function doAction(action, s) {
   }
   const id = s.id
   if (action === 'start')   return apiFetch('POST', `/api/sessions/${id}/start`).catch(() => {})
-  if (action === 'stop')    return apiFetch('POST', `/api/sessions/${id}/stop`).catch(() => {})
+  if (action === 'stop') {
+    confirmDialogSignal.value = {
+      message: `Stop session "${s.title}"? This terminates its running process but keeps its saved metadata.`,
+      confirmLabel: 'Stop',
+      onConfirm: () => apiFetch('POST', `/api/sessions/${id}/stop`).catch(() => {}),
+    }
+  }
   if (action === 'restart') return apiFetch('POST', `/api/sessions/${id}/restart`).catch(() => {})
   if (action === 'fork')    return apiFetch('POST', `/api/sessions/${id}/fork`, { title: s.title + '-fork' }).catch(() => {})
   if (action === 'archive') {

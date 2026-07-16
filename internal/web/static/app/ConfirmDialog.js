@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import { Icon, ICONS } from './icons.js'
 import { confirmDialogSignal } from './state.js'
 
-export function ConfirmDialog({ message, onConfirm }) {
+export function ConfirmDialog({ message, onConfirm, confirmLabel = 'Delete' }) {
   const cancelRef = useRef(null)
 
   useEffect(() => {
@@ -39,7 +39,7 @@ export function ConfirmDialog({ message, onConfirm }) {
         </div>
         <div class="df">
           <button type="button" class="btn ghost" ref=${cancelRef} onClick=${close}>Cancel</button>
-          <button type="button" class="btn danger" onClick=${confirm}>Delete</button>
+          <button type="button" class="btn danger" onClick=${confirm}>${confirmLabel}</button>
         </div>
       </div>
     </div>

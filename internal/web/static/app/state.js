@@ -80,7 +80,11 @@ export const focusedIdSignal = signal(null)
 // createSessionDialogSignal: boolean (true = dialog open)
 export const createSessionDialogSignal = signal(false)
 
-// confirmDialogSignal: null or { message: string, onConfirm: function }
+// confirmDialogSignal: null or {
+//   message: string,
+//   onConfirm: function,
+//   confirmLabel?: string, // defaults to "Delete" for legacy callers
+// }
 export const confirmDialogSignal = signal(null)
 
 // groupNameDialogSignal: null or { mode: 'create'|'rename', groupPath: string, currentName: string, onSubmit: function }

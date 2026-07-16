@@ -73,7 +73,7 @@ test.describe('sidebar session action buttons', () => {
     await expect(row.locator('[data-testid="session-start-btn"]')).toHaveCount(0)
   })
 
-  test('Stop button on the running session changes the status pill', async ({ page, request }) => {
+  test('Stop button requires confirmation; Cancel preserves the process and Stop terminates it', async ({ page, request }) => {
     await gotoSidebar(page)
     const row = rowFor(page, 'frontend') // sess-002, the only seeded running session
     await expect(row.locator('.dot.running')).toHaveCount(1)
@@ -81,13 +81,32 @@ test.describe('sidebar session action buttons', () => {
     await row.hover()
     await row.locator('[data-testid="session-stop-btn"]').click()
 
+    const dialog = page.locator('[role="dialog"]')
+    await expect(dialog).toBeVisible()
+    await expect(dialog).toContainText('Stop session "frontend"? This terminates its running process but keeps its saved metadata.')
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused()
+
+    // Cancel is the safe default and must not call the stop endpoint.
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(row.locator('.dot.running')).toHaveCount(1)
+    let snap = await (await request.get('/__fixture/snapshot')).json()
+    let sess = snap.items.find(i => i.session && i.session.id === 'sess-002')
+    expect(sess.session.status).toBe('running')
+
+    // A second click followed by the explicit Stop confirmation mutates.
+    await row.hover()
+    await row.locator('[data-testid="session-stop-btn"]').click()
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'Stop' }).click()
+
     // Fixture StopSession → status=stopped (parity-actions pins the API).
     await expect(row.locator('.dot.stopped')).toHaveCount(1, { timeout: 4000 })
     // Non-running/waiting rows render Start again.
     await expect(row.locator('[data-testid="session-start-btn"]')).toHaveCount(1)
 
-    const snap = await (await request.get('/__fixture/snapshot')).json()
-    const sess = snap.items.find(i => i.session && i.session.id === 'sess-002')
+    snap = await (await request.get('/__fixture/snapshot')).json()
+    sess = snap.items.find(i => i.session && i.session.id === 'sess-002')
     expect(sess.session.status).toBe('stopped')
   })
 
