@@ -15,7 +15,6 @@ func TestCaptureTmuxHistoryExcludesVisiblePaneAndNormalizesCRLF(t *testing.T) {
 	script := `#!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_TMUX_ARGS_LOG"
 case "$*" in
-  *display-message*) printf '3\n' ;;
   *capture-pane*) printf 'first\nsecond\r\nthird\r' ;;
   *) exit 2 ;;
 esac
@@ -40,30 +39,57 @@ esac
 		t.Fatal(err)
 	}
 	args := string(logged)
-	if !strings.Contains(args, "-L socket-a display-message -p -t session-a #{history_size}") {
-		t.Fatalf("history-size command missing socket/session routing: %s", args)
+	if strings.Contains(args, "display-message") || strings.Contains(args, "#{history_size}") {
+		t.Fatalf("history capture must be atomic, without a separate size query: %s", args)
 	}
-	if !strings.Contains(args, "-L socket-a capture-pane -p -e -J -t session-a -S -3 -E -1") {
-		t.Fatalf("capture must request history only and exclude visible pane: %s", args)
+	if !strings.Contains(args, "-L socket-a capture-pane -p -e -J -t session-a -S -2000 -E -1") {
+		t.Fatalf("capture must atomically request bounded history and exclude visible pane: %s", args)
 	}
 
-	snapshot, err := captureTmuxScrollbackSnapshot("session-a", "socket-a")
+	snapshot, err := captureTmuxScrollbackSnapshot("session-a", "socket-a", 4)
 	if err != nil {
 		t.Fatalf("captureTmuxScrollbackSnapshot: %v", err)
 	}
 	if !strings.HasPrefix(string(snapshot), "\x1b[?1049l\x1b[2J\x1b[H") {
 		t.Fatalf("snapshot must exit tmux client alt-screen without clearing scrollback: %q", snapshot)
 	}
-	if strings.Count(string(snapshot), "first\r\nsecond\r\nthird") != 2 {
-		t.Fatalf("snapshot must contain retained history followed by visible pane: %q", snapshot)
+	if strings.Count(string(snapshot), "first\r\nsecond\r\nthird") != 1 {
+		t.Fatalf("snapshot must contain retained history exactly once: %q", snapshot)
+	}
+	if !strings.HasSuffix(string(snapshot), "third\r\n\r\n\r\n\r\n") {
+		t.Fatalf("snapshot must reserve the complete four-row viewport after history: %q", snapshot)
 	}
 
 	logged, err = os.ReadFile(argsLog)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(logged), "-L socket-a capture-pane -p -e -t session-a") {
-		t.Fatalf("snapshot must capture the current visible pane: %s", logged)
+	if strings.Contains(string(logged), "capture-pane -p -e -t session-a") {
+		t.Fatalf("snapshot must not concatenate the visible pane; live tmux redraw owns it: %s", logged)
+	}
+}
+
+func TestCaptureTmuxHistoryTreatsEmptyRecordAsNoHistory(t *testing.T) {
+	binDir := t.TempDir()
+	fakeTmux := filepath.Join(binDir, "tmux")
+	if err := os.WriteFile(fakeTmux, []byte("#!/bin/sh\nprintf '\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("TMUX", "")
+
+	got, err := captureTmuxHistory("empty-session", "")
+	if err != nil {
+		t.Fatalf("captureTmuxHistory: %v", err)
+	}
+	if got != nil {
+		t.Fatalf("empty tmux history must remain empty, got %q", got)
+	}
+}
+
+func TestCaptureTmuxScrollbackSnapshotRejectsMissingViewport(t *testing.T) {
+	if _, err := captureTmuxScrollbackSnapshot("session-a", "socket-a", 0); err == nil {
+		t.Fatal("expected invalid viewport rows to fail explicitly")
 	}
 }
 

@@ -26,33 +26,23 @@ const maxWebScrollbackLines = 2000
 // prelude, tmux redraws only the current screen and all persisted scrollback is
 // inaccessible even though tmux still owns it.
 func captureTmuxHistory(tmuxSession, tmuxSocketName string) ([]byte, error) {
-	countCmd := tmuxCommand(tmuxSocketName, "display-message", "-p", "-t", tmuxSession, "#{history_size}")
-	countOutput, err := countCmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("read tmux history size: %w: %s", err, strings.TrimSpace(string(countOutput)))
-	}
-
-	historySize, err := strconv.Atoi(strings.TrimSpace(string(countOutput)))
-	if err != nil {
-		return nil, fmt.Errorf("parse tmux history size %q: %w", strings.TrimSpace(string(countOutput)), err)
-	}
-	if historySize <= 0 {
-		return nil, nil
-	}
-	if historySize > maxWebScrollbackLines {
-		historySize = maxWebScrollbackLines
-	}
-
+	// Capture the bounded history range in one tmux command. Do not query
+	// #{history_size} first: a client resize can reflow the pane between that
+	// query and capture-pane, moving the history/viewport boundary and silently
+	// dropping a line from the restored browser scrollback. tmux clamps an
+	// overlarge negative start at the beginning of retained history.
 	captureCmd := tmuxCommand(
 		tmuxSocketName,
 		"capture-pane", "-p", "-e", "-J", "-t", tmuxSession,
-		"-S", fmt.Sprintf("-%d", historySize), "-E", "-1",
+		"-S", fmt.Sprintf("-%d", maxWebScrollbackLines), "-E", "-1",
 	)
 	captured, err := captureCmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("capture tmux history: %w: %s", err, strings.TrimSpace(string(captured)))
 	}
-	if len(captured) == 0 {
+	// With no retained history tmux emits a single record separator. Treat it
+	// as an empty capture instead of manufacturing a blank scrollback row.
+	if len(captured) == 0 || bytes.Equal(captured, []byte("\n")) || bytes.Equal(captured, []byte("\r\n")) {
 		return nil, nil
 	}
 
@@ -68,7 +58,10 @@ func normalizeCapturedHistory(captured []byte) []byte {
 	return bytes.ReplaceAll(captured, []byte("\n"), []byte("\r\n"))
 }
 
-func captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName string) ([]byte, error) {
+func captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName string, viewportRows int) ([]byte, error) {
+	if viewportRows < 3 {
+		return nil, fmt.Errorf("invalid scrollback viewport rows: %d", viewportRows)
+	}
 	history, err := captureTmuxHistory(tmuxSession, tmuxSocketName)
 	if err != nil {
 		return nil, err
@@ -77,21 +70,25 @@ func captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName string) ([]byte, 
 		return nil, nil
 	}
 
-	visibleCmd := tmuxCommand(tmuxSocketName, "capture-pane", "-p", "-e", "-t", tmuxSession)
-	visible, err := visibleCmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("capture visible tmux pane: %w: %s", err, strings.TrimSpace(string(visible)))
-	}
-	visible = normalizeCapturedHistory(visible)
-	visible = bytes.TrimSuffix(visible, []byte("\r\n"))
-
-	snapshot := make([]byte, 0, len(history)+len(visible)+15)
+	// Restore retained history into xterm's scrollback, but leave the complete
+	// browser viewport blank for the attached tmux client to redraw. tmux's
+	// pane is shorter than its client by the configured status-line height
+	// (normally 23 pane rows in a 24-row client). Concatenating capture-pane's
+	// visible pane directly after history therefore leaves one history line at
+	// the top of xterm's viewport; tmux's next full-client redraw starts at
+	// row 1 and overwrites that line. Reserving viewportRows avoids coupling
+	// restoration to tmux pane/status geometry and also remains correct when a
+	// larger native client wins tmux's window-size=largest arbitration.
+	history = bytes.TrimSuffix(history, []byte("\r\n"))
+	snapshot := make([]byte, 0, len(history)+(viewportRows*2)+15)
 	// tmux attach-session enters the client terminal's alternate screen even
 	// when the pane application (Codex --no-alt-screen) does not. Exit that
 	// client-side buffer first or xterm will correctly discard all scrollback.
 	snapshot = append(snapshot, []byte("\x1b[?1049l\x1b[2J\x1b[H")...)
 	snapshot = append(snapshot, history...)
-	snapshot = append(snapshot, visible...)
+	for range viewportRows {
+		snapshot = append(snapshot, '\r', '\n')
+	}
 	return snapshot, nil
 }
 
@@ -121,11 +118,11 @@ func (w *wsConnWriter) WriteBinary(data []byte) error {
 // WriteScrollbackSnapshot serializes capture against streamOutput using the
 // same writer lock. Frames already read from the PTY precede the snapshot;
 // later frames follow it, so xterm never sees an interleaved reconstruction.
-func (w *wsConnWriter) WriteScrollbackSnapshot(tmuxSession, tmuxSocketName, sessionID string) error {
+func (w *wsConnWriter) WriteScrollbackSnapshot(tmuxSession, tmuxSocketName, sessionID string, viewportRows int) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	snapshot, err := captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName)
+	snapshot, err := captureTmuxScrollbackSnapshot(tmuxSession, tmuxSocketName, viewportRows)
 	if err != nil {
 		return err
 	}
@@ -242,6 +239,63 @@ func (b *tmuxPTYBridge) streamOutput() {
 			return
 		}
 	}
+}
+
+// ViewportRows resolves the browser row count used to reserve the live-screen
+// area in xterm. New clients send rows with the scrollback request; the PTY
+// query keeps cached pre-handshake clients compatible without guessing.
+func (b *tmuxPTYBridge) ViewportRows(requested int) (int, error) {
+	if requested >= 3 {
+		return requested, nil
+	}
+	if requested != 0 {
+		return 0, fmt.Errorf("invalid scrollback viewport rows: %d", requested)
+	}
+	ptmx := b.snapshotPtmx()
+	if ptmx == nil {
+		return 0, fmt.Errorf("bridge not initialized")
+	}
+	size, err := pty.GetsizeFull(ptmx)
+	if err != nil {
+		return 0, fmt.Errorf("read terminal viewport size: %w", err)
+	}
+	if size.Rows < 3 {
+		return 0, fmt.Errorf("terminal viewport rows too small: %d", size.Rows)
+	}
+	return int(size.Rows), nil
+}
+
+// RefreshClient forces only this bridge's tmux attach client to repaint its
+// full pane and status bar after xterm has restored history into a reserved
+// blank viewport. Matching by the attach process PID avoids disturbing native
+// clients attached to the same session.
+func (b *tmuxPTYBridge) RefreshClient() error {
+	if b == nil || b.cmd == nil || b.cmd.Process == nil {
+		return fmt.Errorf("bridge process is not available")
+	}
+	listCmd := tmuxCommand(b.tmuxSocketName, "list-clients", "-F", "#{client_pid}\t#{client_name}")
+	output, err := listCmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("list tmux clients: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	wantPID := strconv.Itoa(b.cmd.Process.Pid)
+	clientName := ""
+	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
+		parts := strings.SplitN(line, "\t", 2)
+		if len(parts) == 2 && strings.TrimSpace(parts[0]) == wantPID {
+			clientName = strings.TrimSpace(parts[1])
+			break
+		}
+	}
+	if clientName == "" {
+		return fmt.Errorf("tmux client for attach pid %s was not found", wantPID)
+	}
+	refreshCmd := tmuxCommand(b.tmuxSocketName, "refresh-client", "-t", clientName)
+	refreshOutput, err := refreshCmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("refresh tmux client %q: %w: %s", clientName, err, strings.TrimSpace(string(refreshOutput)))
+	}
+	return nil
 }
 
 func (b *tmuxPTYBridge) WriteInput(data string) error {

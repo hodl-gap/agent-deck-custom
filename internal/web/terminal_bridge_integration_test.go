@@ -92,6 +92,7 @@ func TestTmuxPTYBridgeResize(t *testing.T) {
 	if err := conn.WriteJSON(wsClientMessage{Type: "resize", Cols: 120, Rows: 40}); err != nil {
 		t.Fatalf("failed to send resize message: %v", err)
 	}
+	waitForStatusOrSkipOnAttachFailure(t, conn, "terminal_resized")
 
 	// The web bridge no longer issues a `tmux resize-window -x N -y M` call
 	// (that flipped session window-size to manual and dragged native clients —

@@ -229,7 +229,14 @@ func (s *Server) handleSessionWS(w http.ResponseWriter, r *http.Request) {
 					SessionID: sessionID,
 					Time:      time.Now().UTC(),
 				})
+				continue
 			}
+			_ = writer.WriteJSON(wsServerMessage{
+				Type:      "status",
+				Event:     "terminal_resized",
+				SessionID: sessionID,
+				Time:      time.Now().UTC(),
+			})
 		case "scrollback":
 			if bridge == nil {
 				_ = writer.WriteJSON(wsServerMessage{
@@ -241,7 +248,22 @@ func (s *Server) handleSessionWS(w http.ResponseWriter, r *http.Request) {
 				})
 				continue
 			}
-			if err := writer.WriteScrollbackSnapshot(menuSession.TmuxSession, menuSession.TmuxSocketName, sessionID); err != nil {
+			viewportRows, rowsErr := bridge.ViewportRows(msg.Rows)
+			if rowsErr != nil {
+				logging.ForComponent(logging.CompWeb).Error("terminal_scrollback_viewport_failed",
+					slog.String("session_id", sessionID),
+					slog.String("tmux_session", menuSession.TmuxSession),
+					slog.String("error", rowsErr.Error()))
+				_ = writer.WriteJSON(wsServerMessage{
+					Type:      "error",
+					Code:      "SCROLLBACK_VIEWPORT_INVALID",
+					Message:   "terminal viewport is invalid; live terminal remains attached",
+					SessionID: sessionID,
+					Time:      time.Now().UTC(),
+				})
+				continue
+			}
+			if err := writer.WriteScrollbackSnapshot(menuSession.TmuxSession, menuSession.TmuxSocketName, sessionID, viewportRows); err != nil {
 				logging.ForComponent(logging.CompWeb).Error("terminal_scrollback_restore_failed",
 					slog.String("session_id", sessionID),
 					slog.String("tmux_session", menuSession.TmuxSession),
@@ -250,6 +272,19 @@ func (s *Server) handleSessionWS(w http.ResponseWriter, r *http.Request) {
 					Type:      "error",
 					Code:      "SCROLLBACK_RESTORE_FAILED",
 					Message:   "tmux history could not be restored; live terminal remains attached",
+					SessionID: sessionID,
+					Time:      time.Now().UTC(),
+				})
+			}
+			if err := bridge.RefreshClient(); err != nil {
+				logging.ForComponent(logging.CompWeb).Error("terminal_scrollback_redraw_failed",
+					slog.String("session_id", sessionID),
+					slog.String("tmux_session", menuSession.TmuxSession),
+					slog.String("error", err.Error()))
+				_ = writer.WriteJSON(wsServerMessage{
+					Type:      "error",
+					Code:      "SCROLLBACK_REDRAW_FAILED",
+					Message:   "tmux could not redraw the live viewport after history restoration",
 					SessionID: sessionID,
 					Time:      time.Now().UTC(),
 				})

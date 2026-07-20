@@ -11,7 +11,14 @@ history behavior therefore has to assign one unambiguous owner for each tool.
 - Codex launches with `--no-alt-screen` so tmux retains its transcript.
 - The web xterm rejects DECSET 47/1047/1049 for Codex, preventing a tmux attach
   client from hiding restored history in a zero-scrollback alternate buffer.
-- On web attach, the server restores retained tmux history into xterm.
+- On web attach, the browser first applies its fitted geometry to the tmux PTY.
+  The server then captures retained history with one bounded `capture-pane`
+  call (never a separate, race-prone history-size query), restores it into
+  xterm, reserves the full browser viewport, and explicitly refreshes only
+  that tmux attach client.
+  The snapshot never concatenates `capture-pane`'s visible pane: that pane
+  excludes tmux status rows and would let the subsequent redraw overwrite the
+  history/current-screen boundary.
 - xterm owns ordinary left-button selection and wheel scrolling.
 - Holding a selection within 24 pixels of the first or last visible row is
   translated into xterm's native out-of-bounds autoscroll gesture, matching
@@ -34,6 +41,11 @@ history behavior therefore has to assign one unambiguous owner for each tool.
 
 - A failed history capture is reported as `SCROLLBACK_RESTORE_FAILED`; live
   terminal attachment continues but the failure is not silent.
+- An invalid or unavailable browser viewport is reported as
+  `SCROLLBACK_VIEWPORT_INVALID`; the terminal remains live, but history
+  restoration is not guessed.
+- A failure to repaint the live pane/status area after restoration is reported
+  as `SCROLLBACK_REDRAW_FAILED` rather than leaving a silently blank viewport.
 - A browser clipboard denial produces a visible error toast.
 - Tool resolution is taken from the selected session record. Unknown tools use
   native agent/TUI pointer ownership and never inherit Codex behavior.

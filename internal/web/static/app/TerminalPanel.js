@@ -460,20 +460,24 @@ export function TerminalPanel() {
       reconnectAttempt: 0,
       wsReconnectEnabled: true,
       terminalAttached: false,
+      awaitingInitialResize: false,
     }
     ctxRef.current = ctx
 
     // Resize observer with debounce
     let resizeTimer = null
+    function fitAndSendResize() {
+      if (!container.offsetWidth || !container.offsetHeight) return false
+      fitAddon.fit()
+      const { cols, rows } = terminal
+      if (cols < 10 || rows < 3 || !ctx.ws || ctx.ws.readyState !== WebSocket.OPEN || !ctx.terminalAttached) return false
+      ctx.ws.send(JSON.stringify({ type: 'resize', cols, rows }))
+      return true
+    }
     function scheduleFitAndResize(delayMs) {
       clearTimeout(resizeTimer)
       resizeTimer = setTimeout(() => {
-        if (!container.offsetWidth || !container.offsetHeight) return
-        fitAddon.fit()
-        const { cols, rows } = terminal
-        if (cols >= 10 && rows >= 3 && ctx.ws && ctx.ws.readyState === WebSocket.OPEN && ctx.terminalAttached) {
-          ctx.ws.send(JSON.stringify({ type: 'resize', cols, rows }))
-        }
+        fitAndSendResize()
       }, delayMs)
     }
 
@@ -575,8 +579,18 @@ export function TerminalPanel() {
                 wsStateSignal.value = 'connected'
               } else if (payload.event === 'terminal_attached') {
                 ctx.terminalAttached = true
-                scheduleFitAndResize(0)
-                ws.send(JSON.stringify({ type: 'scrollback' }))
+                ctx.awaitingInitialResize = true
+                // Send the bootstrap resize synchronously. Routing it through
+                // the debouncer lets an unrelated ResizeObserver callback
+                // cancel the zero-delay timer and stall the restore handshake.
+                if (!fitAndSendResize()) scheduleFitAndResize(50)
+              } else if (payload.event === 'terminal_resized' && ctx.awaitingInitialResize) {
+                // Restore only after the browser geometry has reached the tmux
+                // attach PTY. The snapshot reserves this exact viewport, after
+                // which the server explicitly refreshes this tmux client so its
+                // pane and status bar fill only the reserved live-screen area.
+                ctx.awaitingInitialResize = false
+                ws.send(JSON.stringify({ type: 'scrollback', rows: terminal.rows }))
               } else if (payload.event === 'session_closed') {
                 ctx.terminalAttached = false
               }
