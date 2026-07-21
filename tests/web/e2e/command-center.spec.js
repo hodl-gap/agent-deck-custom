@@ -1,4 +1,4 @@
-// e2e/command-center.spec.js -- Command Center pane end-to-end coverage.
+// e2e/command-center.spec.js -- archived status board end-to-end coverage.
 //
 // The Command Center (internal/web/static/app/panes/CommandCenterPane.js) is the
 // embedded, live, two-way fleet god-view. It renders the synthesized snapshot
@@ -16,27 +16,27 @@
 //   the per-child tally): running=1 (sess-002), waiting=0, idle=2 (sess-003/004).
 import { test, expect } from '@playwright/test'
 
-async function openCommandCenter(page) {
+async function openStatusArchive(page) {
   await page.goto('/')
   // The top tab strip is hidden on phone-class viewports (≤720px), which use
   // the bottom MobileTabs bar instead. Click whichever control is visible so
   // the flagship view is reachable on every viewport.
   const viewport = page.viewportSize()
   if (viewport && viewport.width < 768) {
-    await page.locator('[data-testid="mobile-tab-command-center"]').click()
+    await page.locator('[data-testid="mobile-tab-status-archive"]').click()
   } else {
-    await page.locator('.top-tab', { hasText: 'Command Center' }).click()
+    await page.locator('[data-tab="status-archive"]').click()
   }
   await expect(page.locator('[data-testid="command-center-pane"]')).toBeVisible({ timeout: 5000 })
 }
 
-test.describe('command center pane', () => {
+test.describe('status archive pane', () => {
   test.beforeEach(async ({ request }) => {
     await request.post('/__fixture/reset')
   })
 
   test('renders live with totals derived from the fixture seed', async ({ page }) => {
-    await openCommandCenter(page)
+    await openStatusArchive(page)
     // The live indicator and totals hydrate from the first SSE snapshot.
     await expect(page.locator('[data-testid="cc-live"]')).toContainText('live', { timeout: 5000 })
     // Seed (child sessions only; the conductor row is tallied separately):
@@ -48,7 +48,7 @@ test.describe('command center pane', () => {
   })
 
   test('shows conductor rows and the two-way input bar', async ({ page }) => {
-    await openCommandCenter(page)
+    await openStatusArchive(page)
     // At least one conductor row renders (groups: work, work/innotrade, personal).
     await expect(page.locator('[data-testid="cc-conductor"]').first()).toBeVisible({ timeout: 5000 })
     // The two-way input bar and target picker are present.
@@ -59,7 +59,7 @@ test.describe('command center pane', () => {
   })
 
   test('updates live via SSE without a reload', async ({ page, request }) => {
-    await openCommandCenter(page)
+    await openStatusArchive(page)
     await expect(page.locator('[data-testid="cc-totals"]')).toContainText('1 running', { timeout: 5000 })
 
     // Drive a TUI-side transition: sess-002 running -> waiting. This must flow
@@ -72,7 +72,7 @@ test.describe('command center pane', () => {
   })
 
   test('filters OUT error/stopped sessions (the rejected noise)', async ({ page, request }) => {
-    await openCommandCenter(page)
+    await openStatusArchive(page)
     await expect(page.locator('[data-testid="command-center-pane"]')).toBeVisible({ timeout: 5000 })
 
     // Force sess-002 to error. It must NOT appear in any conductor's session
@@ -94,7 +94,7 @@ test.describe('command center pane', () => {
   })
 
   test('typing routes through the ask endpoint and reflects status', async ({ page }) => {
-    await openCommandCenter(page)
+    await openStatusArchive(page)
     await expect(page.locator('[data-testid="cc-input"]')).toBeVisible({ timeout: 5000 })
 
     await page.locator('[data-testid="cc-input"] textarea').fill('approve #1361 — keep conductor.enabled')

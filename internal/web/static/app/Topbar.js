@@ -16,6 +16,7 @@ import { ToastHistoryDrawerToggle } from './ToastHistoryDrawer.js'
 
 const TABS = [
   { id: 'command-center', label: 'Command Center' },
+  { id: 'status-archive', label: 'Status Archive' },
   { id: 'fleet',     label: 'Fleet'     },
   { id: 'terminal',  label: 'Terminal'  },
   { id: 'mcp',       label: 'MCPs'      },
@@ -59,12 +60,13 @@ export function Topbar() {
         <div class="top-tabs">
           ${TABS.map(t => html`
             <button key=${t.id}
+              data-tab=${t.id}
               class=${`top-tab ${activeTab === t.id ? 'active' : ''}`}
               onClick=${() => (activeTabSignal.value = t.id)}>
               ${t.label}
               ${t.id === 'conductor' && pendingNeeds > 0 && html`<span class="badge">${pendingNeeds}</span>`}
               ${t.id === 'fleet' && sessionsBadge > 0 && html`<span class="badge">${sessionsBadge}</span>`}
-              ${t.id === 'command-center' && needsUserBadge > 0 && html`<span class="badge">${needsUserBadge}</span>`}
+              ${t.id === 'status-archive' && needsUserBadge > 0 && html`<span class="badge">${needsUserBadge}</span>`}
             </button>
           `)}
         </div>

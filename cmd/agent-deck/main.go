@@ -292,6 +292,9 @@ func main() {
 			}
 			runMCPProxy(args[1])
 			return
+		case "hub-relay-mcp":
+			handleHubRelayMCP(profile)
+			return
 		case "group":
 			handleGroup(profile, args[1:])
 			return

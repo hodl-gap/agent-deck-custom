@@ -5,9 +5,9 @@ import { activeTabSignal } from './uiState.js'
 
 const MOBILE_TABS = [
   { id: 'command-center', label: 'Command', icon: '★' },
+  { id: 'status-archive', label: 'Status', icon: '▤' },
   { id: 'fleet',     label: 'Fleet',    icon: '▦' },
   { id: 'terminal',  label: 'Session',  icon: '›_' },
-  { id: 'watchers',  label: 'Watchers', icon: '◇' },
   { id: 'costs',     label: 'Costs',    icon: '$' },
 ]
 

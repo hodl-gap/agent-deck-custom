@@ -5,7 +5,7 @@
 // MobileTabs.js / FleetPane.js behavior:
 //
 //   - `.mob-tabs` (display:none by default, display:grid ≤720px) is the
-//     bottom navigation: Fleet / Session(terminal) / Watchers / Costs —
+//     bottom navigation: Command / Status / Fleet / Session / Costs —
 //     the MOBILE_TABS set in MobileTabs.js. Tapping a tab writes
 //     activeTabSignal, the same signal the desktop top-tabs use.
 //   - `.sidebar`, `.rightrail`, `.footer`, `.top-tabs`, `.top-search` are
@@ -44,7 +44,7 @@ test.describe('mobile phone layout', () => {
     await waitForPhoneMount(page)
   })
 
-  test('bottom tab bar is visible with the Command/Fleet/Session/Watchers/Costs set', async ({ page }) => {
+  test('bottom tab bar is visible with the Command/Status/Fleet/Session/Costs set', async ({ page }) => {
     const bar = page.locator('[data-testid="mobile-tabs"]')
     await expect(bar).toBeVisible()
     // Exact tab set + labels from MOBILE_TABS in MobileTabs.js.
@@ -52,7 +52,7 @@ test.describe('mobile phone layout', () => {
     await expect(page.locator('[data-testid="mobile-tab-command-center"]')).toContainText('Command')
     await expect(page.locator('[data-testid="mobile-tab-fleet"]')).toContainText('Fleet')
     await expect(page.locator('[data-testid="mobile-tab-terminal"]')).toContainText('Session')
-    await expect(page.locator('[data-testid="mobile-tab-watchers"]')).toContainText('Watchers')
+    await expect(page.locator('[data-testid="mobile-tab-status-archive"]')).toContainText('Status')
     await expect(page.locator('[data-testid="mobile-tab-costs"]')).toContainText('Costs')
     // Cold load default tab is fleet → its tab carries the `on` class.
     await expect(page.locator('[data-testid="mobile-tab-fleet"]')).toHaveClass(/\bon\b/)
@@ -67,10 +67,10 @@ test.describe('mobile phone layout', () => {
     await expect(page.locator('[data-testid="empty-state-dashboard"]')).toBeVisible()
     await expect(page.locator('[data-testid="fleet-pane"]')).toHaveCount(0)
 
-    // Watchers: StubPane with the documented TUI-only message.
-    await page.locator('[data-testid="mobile-tab-watchers"]').click()
-    await expect(page.locator('[data-testid="mobile-tab-watchers"]')).toHaveClass(/\bon\b/)
-    await expect(page.locator('.chart-card .title', { hasText: 'Watchers' })).toBeVisible()
+    // Status: archived project/fleet status board remains available.
+    await page.locator('[data-testid="mobile-tab-status-archive"]').click()
+    await expect(page.locator('[data-testid="mobile-tab-status-archive"]')).toHaveClass(/\bon\b/)
+    await expect(page.locator('[data-testid="command-center-pane"]')).toBeVisible()
     await expect(page.locator('.term-wrap')).toBeHidden()
 
     // Costs: fixture has no cost store (503) → CostDashboard's degraded card.

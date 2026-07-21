@@ -98,12 +98,17 @@ function WorkHead() {
 // when another tab is active. This preserves the xterm.js + WebSocket lifecycle
 // across tab switches; unmounting would trigger a reconnect storm and lose
 // scrollback. Other panes are cheap enough to mount/unmount on demand.
-function Panes({ tab }) {
+function Panes({ tab, hubSession }) {
+  const hubSelected = hubSession && selectedIdSignal.value === hubSession.id
   return html`
-    <div style=${{ display: tab === 'terminal' ? 'flex' : 'none', flex: 1, minHeight: 0, flexDirection: 'column' }}>
+    <div style=${{ display: tab === 'terminal' || (tab === 'command-center' && hubSelected) ? 'flex' : 'none', flex: 1, minHeight: 0, flexDirection: 'column' }}>
       <${TerminalPane}/>
     </div>
-    ${tab === 'command-center' && html`<${CommandCenterPane}/>`}
+    ${tab === 'command-center' && !hubSelected && html`
+      <${StubPane} title="Command Center"
+        message=${hubSession ? 'Connecting to the relay-only Codex hub…' : 'The Command Center Hub session is missing. Restore or recreate it before using this tab.'}/>
+    `}
+    ${tab === 'status-archive' && html`<${CommandCenterPane}/>`}
     ${tab === 'fleet'     && html`<${FleetPane}/>`}
     ${tab === 'costs'     && html`<${CostsPane}/>`}
     ${tab === 'search'    && html`<${SearchPane}/>`}
@@ -119,10 +124,21 @@ function Panes({ tab }) {
 
 export function AppShell() {
   const activeTab = activeTabSignal.value
+  const { sessions } = menuModelSignal.value
+  const hubSession = sessions.find(session => session.group === 'GLaDOS' && session.title === 'Command Center Hub') || null
   const showCreateSession = createSessionDialogSignal.value
   const confirmData = confirmDialogSignal.value
   const groupNameData = groupNameDialogSignal.value
   const drawerOpen = infoDrawerOpenSignal.value
+
+  // Command Center is a dedicated relay-only Codex session. Selecting the tab
+  // always restores that exact session, including after a browser reload; it
+  // never reuses whichever coding terminal happened to be selected before.
+  useEffect(() => {
+    if (activeTab === 'command-center' && hubSession && selectedIdSignal.value !== hubSession.id) {
+      selectedIdSignal.value = hubSession.id
+    }
+  }, [activeTab, hubSession?.id])
 
   // Terminal-safe navigator. This listener is deliberately capture-phase:
   // xterm's hidden textarea consumes ordinary key events at the target, so a
@@ -388,7 +404,7 @@ export function AppShell() {
       <div class="main">
         <${WorkHead}/>
         <div class="work-body">
-          <${Panes} tab=${activeTab}/>
+          <${Panes} tab=${activeTab} hubSession=${hubSession}/>
         </div>
       </div>
       <${RightRail}/>
