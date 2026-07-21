@@ -7,7 +7,7 @@
 import { html } from 'htm/preact'
 import { Logo, Icon, ICONS } from './icons.js'
 import { menuModelSignal } from './dataModel.js'
-import { connectionSignal, profilesSignal, projectStatusSignal } from './state.js'
+import { connectionSignal, profilesSignal } from './state.js'
 import {
   activeTabSignal, paletteOpenSignal, tweaksOpenSignal,
   railSignal, profileSignal,
@@ -16,7 +16,6 @@ import { ToastHistoryDrawerToggle } from './ToastHistoryDrawer.js'
 
 const TABS = [
   { id: 'command-center', label: 'Command Center' },
-  { id: 'status-archive', label: 'Status Archive' },
   { id: 'fleet',     label: 'Fleet'     },
   { id: 'terminal',  label: 'Terminal'  },
   { id: 'mcp',       label: 'MCPs'      },
@@ -35,10 +34,6 @@ export function Topbar() {
   const { sessions } = menuModelSignal.value
   const sessionsBadge = sessions.filter(s => s.status === 'waiting' || s.status === 'error').length
   const pendingNeeds = sessions.reduce((n, s) => n + (s.pendingNeeds || 0), 0)
-  const projectStatuses = projectStatusSignal.value
-  const needsUserBadge = projectStatuses && Array.isArray(projectStatuses.groups)
-    ? projectStatuses.groups.reduce((n, group) => n + ((group.state?.blockers || []).filter(b => b.needs_user).length), 0)
-    : 0
 
   const connClass = conn === 'connected' ? '' : 'off'
   const connDotStyle = conn === 'connected'
@@ -66,7 +61,6 @@ export function Topbar() {
               ${t.label}
               ${t.id === 'conductor' && pendingNeeds > 0 && html`<span class="badge">${pendingNeeds}</span>`}
               ${t.id === 'fleet' && sessionsBadge > 0 && html`<span class="badge">${sessionsBadge}</span>`}
-              ${t.id === 'status-archive' && needsUserBadge > 0 && html`<span class="badge">${needsUserBadge}</span>`}
             </button>
           `)}
         </div>

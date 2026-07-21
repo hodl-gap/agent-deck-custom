@@ -12,10 +12,9 @@ describe('Command Center relay hub contract', () => {
     expect(appShell).toContain('selectedIdSignal.value = hubSession.id')
   })
 
-  it('renders the hub as a terminal and archives the previous status board', () => {
+  it('renders the hub as a terminal and keeps the retired status board off the main screen', () => {
     expect(appShell).toContain("tab === 'command-center' && hubSelected")
-    expect(appShell).toContain("tab === 'status-archive' && html`<${CommandCenterPane}/>`")
-    expect(topbar).toContain("{ id: 'status-archive', label: 'Status Archive' }")
-    expect(topbar).toContain("t.id === 'status-archive' && needsUserBadge")
+    expect(appShell).not.toContain("tab === 'status-archive'")
+    expect(topbar).not.toContain("id: 'status-archive'")
   })
 })

@@ -1,7 +1,7 @@
 # Command Center
 
-> Archived status surface: as of `v1.9.74-projectstatus.15`, this panel is
-> exposed as **Status Archive**. The **Command Center** tab now hosts the
+> Retired status surface: this implementation is no longer mounted in the web
+> UI as of `v1.9.74-projectstatus.16`. The **Command Center** tab hosts the
 > relay-only Codex described in [COMMAND-CENTER-HUB.md](COMMAND-CENTER-HUB.md).
 
 The Command Center is the embedded, live, two-way **fleet god-view** inside

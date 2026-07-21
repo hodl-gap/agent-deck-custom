@@ -36,8 +36,8 @@ self targets hard fail.
 
 The frontend identifies the hub by the locked title `Command Center Hub` in
 the `GLaDOS` group. Selecting Command Center selects that session and renders
-the existing xterm terminal. The previous project/fleet summary remains under
-the Status Archive tab.
+the existing xterm terminal. The previous project/fleet summary implementation
+is retained for reference but is no longer mounted in the main web UI.
 
 ## Tracing and failure ownership
 

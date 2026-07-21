@@ -18,7 +18,6 @@ import { TweaksPanel } from './TweaksPanel.js'
 import { TerminalPane } from './panes/TerminalPane.js'
 import { CostsPane } from './panes/CostsPane.js'
 import { FleetPane } from './panes/FleetPane.js'
-import { CommandCenterPane } from './panes/CommandCenterPane.js'
 import { ArchivedPane } from './panes/ArchivedPane.js'
 import { StubPane } from './panes/StubPane.js'
 import { SearchPane } from './panes/SearchPane.js'
@@ -108,7 +107,6 @@ function Panes({ tab, hubSession }) {
       <${StubPane} title="Command Center"
         message=${hubSession ? 'Connecting to the relay-only Codex hub…' : 'The Command Center Hub session is missing. Restore or recreate it before using this tab.'}/>
     `}
-    ${tab === 'status-archive' && html`<${CommandCenterPane}/>`}
     ${tab === 'fleet'     && html`<${FleetPane}/>`}
     ${tab === 'costs'     && html`<${CostsPane}/>`}
     ${tab === 'search'    && html`<${SearchPane}/>`}
