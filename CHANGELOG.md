@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Date-only investment ingestion display.** The investment Dashboard now hides hour/minute/second fields for ingestion dates while preserving precise current-quote timestamps.
+
 - **Removed placeholder orchestration tabs.** Removed the non-functional Conductor and Watchers web tabs.
 
 - **Retired project-status navigation.** Removed the former Status Archive surface from desktop and mobile navigation; its implementation remains in the codebase for reference but is no longer mounted in the main web UI.

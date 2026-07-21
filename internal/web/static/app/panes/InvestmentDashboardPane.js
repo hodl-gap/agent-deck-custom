@@ -8,6 +8,12 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
 }
 
+function formatIngestedDate(value) {
+  if (!value) return '—'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString()
+}
+
 function formatPrice(price) {
   if (!price) return '—'
   return `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 8 }).format(price.amount)} ${price.currency}`
@@ -47,7 +53,7 @@ export function InvestmentDashboardPane() {
                 <td>${item.investment}</td>
                 <td class="mono">${item.instrument}</td>
                 <td class="thesis">${item.thesis}</td>
-                <td>${formatDate(item.ingested_at)}</td>
+                <td>${formatIngestedDate(item.ingested_at)}</td>
                 <td class="mono">${formatPrice(item.ingestion_price)}</td>
                 <td class="mono">
                   ${formatPrice(item.current_quote)}

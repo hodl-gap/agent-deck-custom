@@ -17,4 +17,10 @@ describe('investment dashboard contract', () => {
     expect(topbar).not.toContain("id: 'conductor'")
     expect(topbar).not.toContain("id: 'watchers'")
   })
+
+  it('renders ingestion as a date while retaining full quote timestamps', () => {
+    expect(pane).toContain('date.toLocaleDateString()')
+    expect(pane).toContain('formatIngestedDate(item.ingested_at)')
+    expect(pane).toContain('formatDate(item.current_quote.as_of)')
+  })
 })
