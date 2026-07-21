@@ -3,7 +3,7 @@
 //
 // Replaces the previous Tailwind-based Topbar. Uses bundle's `.topbar` class
 // from app.css. Tabs are NOT wired to API endpoints that don't exist —
-// MCP/Skills/Conductor/Watchers panes render informative placeholders.
+// MCP/Skills panes render informative placeholders.
 import { html } from 'htm/preact'
 import { Logo, Icon, ICONS } from './icons.js'
 import { menuModelSignal } from './dataModel.js'
@@ -16,12 +16,11 @@ import { ToastHistoryDrawerToggle } from './ToastHistoryDrawer.js'
 
 const TABS = [
   { id: 'command-center', label: 'Command Center' },
+  { id: 'dashboard', label: 'Dashboard' },
   { id: 'fleet',     label: 'Fleet'     },
   { id: 'terminal',  label: 'Terminal'  },
   { id: 'mcp',       label: 'MCPs'      },
   { id: 'skills',    label: 'Skills'    },
-  { id: 'conductor', label: 'Conductor' },
-  { id: 'watchers',  label: 'Watchers'  },
   { id: 'costs',     label: 'Costs'     },
   { id: 'search',    label: 'Search'    },
   { id: 'archived',  label: 'Archived'  },
@@ -33,7 +32,6 @@ export function Topbar() {
   const rail = railSignal.value
   const { sessions } = menuModelSignal.value
   const sessionsBadge = sessions.filter(s => s.status === 'waiting' || s.status === 'error').length
-  const pendingNeeds = sessions.reduce((n, s) => n + (s.pendingNeeds || 0), 0)
 
   const connClass = conn === 'connected' ? '' : 'off'
   const connDotStyle = conn === 'connected'
@@ -59,7 +57,6 @@ export function Topbar() {
               class=${`top-tab ${activeTab === t.id ? 'active' : ''}`}
               onClick=${() => (activeTabSignal.value = t.id)}>
               ${t.label}
-              ${t.id === 'conductor' && pendingNeeds > 0 && html`<span class="badge">${pendingNeeds}</span>`}
               ${t.id === 'fleet' && sessionsBadge > 0 && html`<span class="badge">${sessionsBadge}</span>`}
             </button>
           `)}

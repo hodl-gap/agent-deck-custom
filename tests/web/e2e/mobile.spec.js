@@ -5,7 +5,7 @@
 // MobileTabs.js / FleetPane.js behavior:
 //
 //   - `.mob-tabs` (display:none by default, display:grid ≤720px) is the
-//     bottom navigation: Command / Fleet / Session / Costs —
+//     bottom navigation: Command / Dashboard / Fleet / Session / Costs —
 //     the MOBILE_TABS set in MobileTabs.js. Tapping a tab writes
 //     activeTabSignal, the same signal the desktop top-tabs use.
 //   - `.sidebar`, `.rightrail`, `.footer`, `.top-tabs`, `.top-search` are
@@ -44,12 +44,13 @@ test.describe('mobile phone layout', () => {
     await waitForPhoneMount(page)
   })
 
-  test('bottom tab bar is visible with the Command/Fleet/Session/Costs set', async ({ page }) => {
+  test('bottom tab bar is visible with the Command/Dashboard/Fleet/Session/Costs set', async ({ page }) => {
     const bar = page.locator('[data-testid="mobile-tabs"]')
     await expect(bar).toBeVisible()
     // Exact tab set + labels from MOBILE_TABS in MobileTabs.js.
-    await expect(bar.locator('.mob-tab')).toHaveCount(4)
+    await expect(bar.locator('.mob-tab')).toHaveCount(5)
     await expect(page.locator('[data-testid="mobile-tab-command-center"]')).toContainText('Command')
+    await expect(page.locator('[data-testid="mobile-tab-dashboard"]')).toContainText('Dashboard')
     await expect(page.locator('[data-testid="mobile-tab-fleet"]')).toContainText('Fleet')
     await expect(page.locator('[data-testid="mobile-tab-terminal"]')).toContainText('Session')
     await expect(page.locator('[data-testid="mobile-tab-status-archive"]')).toHaveCount(0)
@@ -66,6 +67,12 @@ test.describe('mobile phone layout', () => {
     await expect(page.locator('.term-wrap')).toBeVisible()
     await expect(page.locator('[data-testid="empty-state-dashboard"]')).toBeVisible()
     await expect(page.locator('[data-testid="fleet-pane"]')).toHaveCount(0)
+
+    // Dashboard: plain investment table, empty until an ingestion writer exists.
+    await page.locator('[data-testid="mobile-tab-dashboard"]').click()
+    await expect(page.locator('[data-testid="mobile-tab-dashboard"]')).toHaveClass(/\bon\b/)
+    await expect(page.locator('[data-testid="investment-dashboard-pane"]')).toBeVisible()
+    await expect(page.locator('.investment-dashboard-empty')).toContainText('No investments ingested')
 
     // Costs: fixture has no cost store (503) → CostDashboard's degraded card.
     await page.locator('[data-testid="mobile-tab-costs"]').click()

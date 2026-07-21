@@ -18,6 +18,7 @@ import { TweaksPanel } from './TweaksPanel.js'
 import { TerminalPane } from './panes/TerminalPane.js'
 import { CostsPane } from './panes/CostsPane.js'
 import { FleetPane } from './panes/FleetPane.js'
+import { InvestmentDashboardPane } from './panes/InvestmentDashboardPane.js'
 import { ArchivedPane } from './panes/ArchivedPane.js'
 import { StubPane } from './panes/StubPane.js'
 import { SearchPane } from './panes/SearchPane.js'
@@ -108,15 +109,12 @@ function Panes({ tab, hubSession }) {
         message=${hubSession ? 'Connecting to the relay-only Codex hub…' : 'The Command Center Hub session is missing. Restore or recreate it before using this tab.'}/>
     `}
     ${tab === 'fleet'     && html`<${FleetPane}/>`}
+    ${tab === 'dashboard' && html`<${InvestmentDashboardPane}/>`}
     ${tab === 'costs'     && html`<${CostsPane}/>`}
     ${tab === 'search'    && html`<${SearchPane}/>`}
     ${tab === 'archived'  && html`<${ArchivedPane}/>`}
     ${tab === 'mcp'       && html`<${McpPane}/>`}
     ${tab === 'skills'    && html`<${SkillsPane}/>`}
-    ${tab === 'conductor' && html`<${StubPane} title="Conductor"
-                              message="Conductor orchestration view is TUI-only. The web API does not expose child topology, bridges, or NEED escalation."/>`}
-    ${tab === 'watchers'  && html`<${StubPane} title="Watchers"
-                              message="Watcher framework events are routed in the backend; the web API does not surface event streams or routing config."/>`}
   `
 }
 

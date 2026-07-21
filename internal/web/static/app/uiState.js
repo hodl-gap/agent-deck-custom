@@ -28,9 +28,10 @@ function loadBoundedNumber(key, fallback, min, max) {
 }
 
 // Active tab in main work surface.
-// Bundle ships 8 tabs: fleet, terminal, mcp, skills, conductor, watchers, costs, search.
+// Main tabs include the relay Command Center, investment Dashboard, fleet,
+// terminal, MCP/skills information, costs, search, and archived sessions.
 // Only `fleet | terminal | costs | search` have data (search filters local sessions only).
-// MCP/Skills/Conductor/Watchers render informative stubs because the API doesn't expose them.
+// MCP/Skills render informative stubs because the API doesn't expose them.
 export const activeTabSignal = signal(loadJSON('agentdeck.tab', 'fleet'))
 persist(activeTabSignal, 'agentdeck.tab')
 

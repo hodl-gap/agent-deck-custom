@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plain investment Dashboard.** Added a strict local investment read model and a deliberately bland table for investment, instrument, thesis, ingestion date, ingestion price, separately timestamped current quote, and source reference. Automatic market-price refresh remains explicitly off until its provider and update contract are selected.
+
 - **Command Center relay hub.** The Command Center tab now opens a dedicated, relay-only Codex session with exactly three Agent Deck MCP tools: list open sessions, read a selected session's latest output, and send a message to a selected session. Native shell/filesystem mutation, browser, apps, plugins, multi-agent spawning, and web search are disabled in its isolated Codex configuration.
 
 - **Copy visible terminal text directly from the TUI.** Select a local session and press `V` to copy its current visible pane as plain text, including links. ANSI and terminal control sequences are removed, while the existing native clipboard and OSC 52 fallback chain remains unchanged. The troubleshooting guide also documents Option-drag in iTerm2 and Shift-drag in Linux and Windows terminals. ([#1595](https://github.com/asheshgoplani/agent-deck/issues/1595))
@@ -82,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **tmux: idempotent kill + socket-complete existence cache.** `Kill()` and `KillAndWait()` now return nil when the session is already gone, preventing spurious errors on double-kill. The `Exists()` cache now only trusts positive hits, avoiding false "session dead" conclusions from stale negative cache entries. ([#1517](https://github.com/asheshgoplani/agent-deck/pull/1517))
 
 ### Changed
+
+- **Removed placeholder orchestration tabs.** Removed the non-functional Conductor and Watchers web tabs.
 
 - **Retired project-status navigation.** Removed the former Status Archive surface from desktop and mobile navigation; its implementation remains in the codebase for reference but is no longer mounted in the main web UI.
 
