@@ -40,11 +40,14 @@ Shift-modified force-selection gesture. Xterm continues to own movement,
 autoscroll, multi-click selection, and release. Explicitly modified clicks and
 non-primary buttons are not rewritten.
 
-When a pointer selection completes, the terminal copies the final xterm
-selection to the browser clipboard exactly once on `mouseup` for Codex. It does
-not copy each intermediate range emitted while dragging. Successful copies
-produce a short-lived confirmation toast; an unavailable or denied Clipboard
-API is a visible hard failure, not silent degradation.
+When a pointer selection completes in any embedded agent, the terminal copies
+the final xterm selection to the browser clipboard exactly once on `mouseup`.
+Claude retains native pointer and transcript scrolling, while this browser-level
+copy closes the gap between Claude/tmux's copy acknowledgement and Chrome's
+actual system clipboard. The handler does not copy each intermediate range
+emitted while dragging. Successful copies produce a short-lived confirmation
+toast; an unavailable or denied Clipboard API is a visible hard failure, not
+silent degradation.
 
 Every web attach creates a fresh xterm instance. Once the live bridge is
 attached, the browser requests a serialized scrollback snapshot. Under the

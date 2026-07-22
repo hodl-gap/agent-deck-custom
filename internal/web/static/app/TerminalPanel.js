@@ -413,14 +413,20 @@ export function TerminalPanel() {
     const historyBufferDisposable = terminal.buffer.onBufferChange(syncHistoryScrollbar)
     syncHistoryScrollbar()
 
+    // Clipboard ownership is agent-agnostic: once xterm exposes a completed
+    // selection, write it to the browser clipboard. Claude/tmux's native copy
+    // acknowledgement is not sufficient in a browser terminal because its
+    // OSC 52 path does not establish that Chrome accepted a system-clipboard
+    // write.
+    installSelectionClipboard(container, terminal, controller)
+
     // Codex uses xterm selection over history restored from tmux. Claude owns
     // its transcript inside an alternate-screen TUI (tmux has no history to
-    // restore there), so its native pointer/scroll behavior must remain intact.
+    // restore there), so only Codex receives pointer and wheel overrides.
     if (sessionTool === 'codex') {
       const selectionState = { active: false }
       installForcedTerminalSelection(container, selectionState, controller)
       installEdgeSelectionAutoscroll(terminal, selectionState, controller)
-      installSelectionClipboard(container, terminal, controller)
       installTerminalHistoryWheel(container, terminal, controller)
     }
 
