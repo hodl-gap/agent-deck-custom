@@ -50,4 +50,15 @@ test.describe('web terminal pointer-selection contract', () => {
     expect(codexGuard).toBeGreaterThan(clipboardInstall);
     expect(forcedSelectionInstall).toBeGreaterThan(codexGuard);
   });
+
+  test('bridges Claude native OSC 52 copies without taking over its pointer', () => {
+    const src = readFileSync(TERMINAL_PANEL_PATH, 'utf-8');
+
+    expect(src).toContain('function installOsc52Clipboard(terminal, controller)');
+    expect(src).toContain('terminal.parser.registerOscHandler(52');
+    expect(src).toContain('const binary = atob(encoded)');
+    expect(src).toContain("if (sessionTool === 'claude')");
+    expect(src).toContain('installOsc52Clipboard(terminal, controller)');
+    expect(src).toContain("if (encoded === '?') return false");
+  });
 });

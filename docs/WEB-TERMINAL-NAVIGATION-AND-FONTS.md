@@ -44,10 +44,14 @@ When a pointer selection completes in any embedded agent, the terminal copies
 the final xterm selection to the browser clipboard exactly once on `mouseup`.
 Claude retains native pointer and transcript scrolling, while this browser-level
 copy closes the gap between Claude/tmux's copy acknowledgement and Chrome's
-actual system clipboard. The handler does not copy each intermediate range
-emitted while dragging. Successful copies produce a short-lived confirmation
-toast; an unavailable or denied Clipboard API is a visible hard failure, not
-silent degradation.
+actual system clipboard. Codex supplies the final range through xterm's
+selection API. Claude supplies it as a base64 OSC 52 copy payload, which the web
+terminal decodes and writes through the same browser Clipboard API without
+taking over Claude's pointer or transcript scrolling. The handlers do not copy
+intermediate ranges emitted while dragging. Successful copies produce a
+short-lived confirmation toast; malformed OSC 52, an unavailable Clipboard API,
+or a denied write is a visible hard failure, not silent degradation. OSC 52
+clipboard-read requests remain unsupported and are not treated as copies.
 
 Every web attach creates a fresh xterm instance. Once the live bridge is
 attached, the browser requests a serialized scrollback snapshot. Under the

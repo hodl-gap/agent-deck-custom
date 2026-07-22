@@ -263,6 +263,56 @@ function installSelectionClipboard(container, terminal, controller) {
   }, { signal: controller.signal })
 }
 
+// Claude/tmux owns plain pointer selection in its alternate-screen transcript.
+// That path reports the completed selection with OSC 52 rather than exposing an
+// xterm selection range. Browser xterm cannot update the host clipboard from
+// OSC 52 on its own, so bridge the explicit terminal copy request to the same
+// Clipboard API used by Codex's xterm selection path.
+function installOsc52Clipboard(terminal, controller) {
+  if (!terminal?.parser) return null
+
+  const disposable = terminal.parser.registerOscHandler(52, (data) => {
+    const separator = data.indexOf(';')
+    if (separator < 0) {
+      addToast('Clipboard write failed: malformed OSC 52 payload', 'error')
+      return true
+    }
+
+    const encoded = data.slice(separator + 1)
+    // OSC 52 with '?' is a clipboard read request. Browser clipboard reads are
+    // intentionally unsupported here; only explicit copy payloads are handled.
+    if (encoded === '?') return false
+
+    let selectedText
+    try {
+      const binary = atob(encoded)
+      const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+      selectedText = new TextDecoder().decode(bytes)
+    } catch (error) {
+      const reason = error?.message ? `: ${error.message}` : ''
+      addToast(`Clipboard write failed: invalid OSC 52 payload${reason}`, 'error')
+      return true
+    }
+
+    if (!selectedText) return true
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      addToast('Clipboard access is unavailable; the terminal selection was not copied.', 'error')
+      return true
+    }
+
+    navigator.clipboard.writeText(selectedText).then(() => {
+      addToast(`Copied ${selectedText.length} characters from the terminal.`, 'success')
+    }).catch((error) => {
+      const reason = error?.message ? `: ${error.message}` : ''
+      addToast(`Clipboard write failed${reason}`, 'error')
+    })
+    return true
+  })
+
+  controller.signal.addEventListener('abort', () => disposable.dispose(), { once: true })
+  return disposable
+}
+
 export function TerminalPanel() {
   const containerRef = useRef(null)
   const historyScrollbarRef = useRef(null)
@@ -419,6 +469,12 @@ export function TerminalPanel() {
     // OSC 52 path does not establish that Chrome accepted a system-clipboard
     // write.
     installSelectionClipboard(container, terminal, controller)
+
+    // Claude's native selection arrives as OSC 52. Keep this bridge scoped to
+    // Claude so Codex's browser-owned selection produces exactly one write.
+    if (sessionTool === 'claude') {
+      installOsc52Clipboard(terminal, controller)
+    }
 
     // Codex uses xterm selection over history restored from tmux. Claude owns
     // its transcript inside an alternate-screen TUI (tmux has no history to
