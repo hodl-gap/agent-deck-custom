@@ -12,6 +12,10 @@ This document defines the authoritative lifecycle for tool session IDs (Claude, 
 3. Every bind/rebind/reject decision is appended to:
    - `~/.agent-deck/logs/session-id-lifecycle.jsonl`
 4. Reject decisions must preserve the currently bound ID.
+5. Hook ownership is process-scoped, not environment-scoped. Claude workflow
+   agents and daemon forks inherit `AGENTDECK_INSTANCE_ID`, but their hooks do
+   not own the interactive Agent Deck tile and must never update its status,
+   cwd, title, sidecar anchor, or persisted conversation ID.
 
 ## Creation and Persistence
 
@@ -30,6 +34,10 @@ This document defines the authoritative lifecycle for tool session IDs (Claude, 
 1. `fork` creates a new target ID and binds it through start/resume paths.
 2. Tool-driven ID rotation (`/clear` or equivalent) is accepted only when surfaced by tmux/hook evidence.
 3. Unknown or invalid candidates are rejected and logged.
+4. On Linux/WSL, hook payloads emitted by Claude processes launched with
+   `--agent` or `--fork-session` are rejected before any hook-derived state is
+   written. These flags identify workflow children and daemon forks that
+   inherited the parent's Agent Deck environment.
 
 ## Event Log Schema
 
@@ -67,5 +75,8 @@ The following tests in `internal/session/session_persistence_test.go` pin these 
 - `TestPersistence_ClaudeSessionIDPreservedThroughStopError` — invariant 1 + 2 (no implicit clear on status transitions).
 - `TestPersistence_SessionIDFallbackWhenJSONLMissing` — invariant 3 + 4 (no disk-scan rebind when stored ID's JSONL is absent).
 - `TestPersistence_ResumeLogEmitted_*` (three variants) — OBS-02 audit line records every dispatch decision.
+- `TestClaudeChildHookReasonFromCmdline` — child ownership guard for
+  `--agent` and `--fork-session`, including the authoritative interactive
+  `--resume` negative case.
 
 A PR that removes any of the eight CLAUDE.md-mandated tests above, or that adds a code path which assigns `i.ClaudeSessionID = ""` outside `Fork()` (target-side) or `Delete()`, violates this section and requires an RFC.

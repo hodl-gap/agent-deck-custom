@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,6 +47,43 @@ func TestMapEventToStatus(t *testing.T) {
 			got := mapEventToStatus(tt.event)
 			if got != tt.expect {
 				t.Errorf("mapEventToStatus(%q) = %q, want %q", tt.event, got, tt.expect)
+			}
+		})
+	}
+}
+
+func TestClaudeChildHookReasonFromCmdline(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "interactive resume is authoritative",
+			args: []string{"/home/user/.local/share/claude/versions/2.1.220", "--resume", "main-session"},
+		},
+		{
+			name: "workflow agent is rejected",
+			args: []string{"/home/user/.local/share/claude/versions/2.1.220", "--session-id", "child", "--agent", "claude"},
+			want: "inherited_instance_id_from_claude_agent",
+		},
+		{
+			name: "daemon fork is rejected",
+			args: []string{"/home/user/.local/share/claude/versions/2.1.220", "--session-id", "child", "--fork-session", "--resume", "parent"},
+			want: "inherited_instance_id_from_claude_fork",
+		},
+		{
+			name: "equals form is rejected",
+			args: []string{"/usr/bin/claude", "--agent=researcher"},
+			want: "inherited_instance_id_from_claude_agent",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmdline := []byte(strings.Join(tt.args, "\x00") + "\x00")
+			if got := claudeChildHookReasonFromCmdline(cmdline); got != tt.want {
+				t.Fatalf("reason = %q, want %q", got, tt.want)
 			}
 		})
 	}

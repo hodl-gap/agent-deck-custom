@@ -159,6 +159,32 @@ func handleHookHandler() {
 		return
 	}
 
+	// Claude workflow/subagent processes inherit AGENTDECK_INSTANCE_ID from the
+	// owning interactive pane. Their ordinary SessionStart/UserPromptSubmit
+	// hooks must not be allowed to overwrite that pane's conversation binding.
+	//
+	// Claude's local daemon launches those descendants with --agent and/or
+	// --fork-session. The hook process is a direct child of the emitting Claude
+	// process on Linux/WSL, so reject the payload before it can update status,
+	// the .sid anchor, cwd/title, or the persisted session ID. Fail open when
+	// /proc is unavailable so hooks continue to work on macOS.
+	if reason := claudeChildHookReason(os.Getppid()); reason != "" {
+		sessionID := strings.TrimSpace(payload.SessionID)
+		if sessionID == "" {
+			sessionID = strings.TrimSpace(payload.ConversationID)
+		}
+		_ = session.WriteSessionIDLifecycleEvent(session.SessionIDLifecycleEvent{
+			InstanceID: instanceID,
+			Tool:       "claude",
+			Action:     "reject",
+			Source:     "hook_payload",
+			Candidate:  sessionID,
+			HookEvent:  payload.HookEventName,
+			Reason:     reason,
+		})
+		return
+	}
+
 	// Issue #1233: gracefully degrade when the session's working directory
 	// (PROJECT_DIR / cwd) has been renamed or removed out from under a running
 	// session — e.g. a git worktree renamed while the session is live. Rather
@@ -254,6 +280,26 @@ func handleHookHandler() {
 			}
 		}
 	}
+}
+
+func claudeChildHookReason(ppid int) string {
+	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", ppid))
+	if err != nil {
+		return ""
+	}
+	return claudeChildHookReasonFromCmdline(cmdline)
+}
+
+func claudeChildHookReasonFromCmdline(cmdline []byte) string {
+	for _, arg := range strings.Split(string(cmdline), "\x00") {
+		switch {
+		case arg == "--agent" || strings.HasPrefix(arg, "--agent="):
+			return "inherited_instance_id_from_claude_agent"
+		case arg == "--fork-session" || strings.HasPrefix(arg, "--fork-session="):
+			return "inherited_instance_id_from_claude_fork"
+		}
+	}
+	return ""
 }
 
 // parentIsDSP reports whether the parent process (typically the claude binary)
